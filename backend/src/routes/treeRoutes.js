@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const treeController = require('../controllers/treeController');
 const { authenticateToken, requireRoles } = require('../middleware/authMiddleware');
+const { idempotencyMiddleware } = require('../middleware/idempotencyMiddleware');
 
 // ==========================================
 // 🌳 ROUTES CÂY XANH (Nhiệm vụ THUAN-02 & THUAN-03)
@@ -22,13 +23,13 @@ router.get('/:id/qr', treeController.generateQrCode);
 
 // 🛡️ BẢO VỆ PHÂN QUYỀN SERVER-SIDE (UT-001)
 // Thêm mới cây xanh & tự động sinh mã QR (Chỉ ADMIN)
-router.post('/', authenticateToken, requireRoles('ADMIN'), treeController.createTree);
+router.post('/', authenticateToken, requireRoles('ADMIN'), idempotencyMiddleware, treeController.createTree);
 
 // Thêm hàng loạt cây xanh (Bulk Insert) (Chỉ ADMIN)
 router.post('/bulk', authenticateToken, requireRoles('ADMIN'), treeController.createTreesBulk);
 
-// Cập nhật thông tin cây (ADMIN hoặc KTV STAFF)
-router.put('/:id', authenticateToken, requireRoles('ADMIN', 'STAFF'), treeController.updateTree);
+// Cập nhật thông tin cây (ADMIN hoặc KTV STAFF + Idempotency + Version Conflict)
+router.put('/:id', authenticateToken, requireRoles('ADMIN', 'STAFF'), idempotencyMiddleware, treeController.updateTree);
 
 // Giải tỏa / Đốn hạ cây (Soft Delete UT-002 - Bắt buộc ADMIN phê duyệt)
 router.delete('/:id', authenticateToken, requireRoles('ADMIN'), treeController.deleteTree);

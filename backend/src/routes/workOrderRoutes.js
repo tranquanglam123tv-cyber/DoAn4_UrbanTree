@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const workOrderController = require('../controllers/workOrderController');
 const { authenticateToken, requireRoles } = require('../middleware/authMiddleware');
+const { idempotencyMiddleware } = require('../middleware/idempotencyMiddleware');
 
 /**
  * REST API Endpoints cho Quản lý & Vận hành Lệnh Công Tác Đô Thị (Work Orders)
@@ -21,7 +22,7 @@ router.get('/', authenticateToken, requireRoles('ADMIN', 'STAFF', 'DISPATCHER'),
 router.get('/:id', authenticateToken, requireRoles('ADMIN', 'STAFF', 'DISPATCHER'), workOrderController.getWorkOrderById);
 
 // 3. Khởi tạo lệnh công tác mới (ADMIN hoặc STAFF)
-router.post('/', authenticateToken, requireRoles('ADMIN', 'STAFF'), workOrderController.createWorkOrder);
+router.post('/', authenticateToken, requireRoles('ADMIN', 'STAFF'), idempotencyMiddleware, workOrderController.createWorkOrder);
 
 // 3.1. Kích hoạt Chiến Dịch Bão: Tạo Emergency Work Orders hàng loạt theo tuyến (Chỉ ADMIN)
 router.post('/emergency-storm', authenticateToken, requireRoles('ADMIN'), workOrderController.createEmergencyStormOrders);
@@ -32,11 +33,11 @@ router.post('/auto-schedule', authenticateToken, requireRoles('ADMIN'), workOrde
 // 4. Phân bổ tổ đội & xe cơ giới (Chỉ ADMIN)
 router.patch('/:id/assign', authenticateToken, requireRoles('ADMIN'), workOrderController.assignTeamAndEquipment);
 
-// 5. Chuyển trạng thái vòng đời (Bảo vệ bởi State Machine 12 trạng thái)
-router.patch('/:id/status', authenticateToken, requireRoles('ADMIN', 'STAFF'), workOrderController.updateWorkOrderStatus);
+// 5. Chuyển trạng thái vòng đời (Bảo vệ bởi State Machine 12 trạng thái + Idempotency)
+router.patch('/:id/status', authenticateToken, requireRoles('ADMIN', 'STAFF'), idempotencyMiddleware, workOrderController.updateWorkOrderStatus);
 
-// 6. KTV cập nhật checklist từng cây trên tuyến (Hoàn thành / Bỏ qua)
-router.patch('/items/:itemId', authenticateToken, requireRoles('ADMIN', 'STAFF'), workOrderController.updateChecklistItem);
+// 6. KTV cập nhật checklist từng cây trên tuyến (Hoàn thành / Bỏ qua + Idempotency + Version Conflict)
+router.patch('/items/:itemId', authenticateToken, requireRoles('ADMIN', 'STAFF'), idempotencyMiddleware, workOrderController.updateChecklistItem);
 
 // 7. Nghiệm thu lệnh công tác (Chỉ ADMIN / Giám sát viên)
 router.post('/:id/verify', authenticateToken, requireRoles('ADMIN'), workOrderController.verifyWorkOrder);

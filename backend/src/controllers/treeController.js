@@ -413,28 +413,62 @@ exports.generateQrCode = (req, res) => {
  */
 exports.updateTree = (req, res) => {
   const { id } = req.params;
+  const db = require('../config/db');
+  const rawBaseVersion = req.body.base_version ?? req.headers['x-base-version'];
 
-  Tree.update(id, req.body, (err, result) => {
-    if (err) {
-      return res.status(500).json({
-        success: false,
-        message: 'Lỗi cập nhật cây xanh',
-        error: err.message
+  const performUpdate = () => {
+    Tree.update(id, req.body, (err, result) => {
+      if (err) {
+        return res.status(500).json({
+          success: false,
+          message: 'Lỗi cập nhật cây xanh',
+          error: err.message
+        });
+      }
+
+      if (result.changes === 0) {
+        return res.status(404).json({
+          success: false,
+          message: 'Không tìm thấy cây cần cập nhật'
+        });
+      }
+
+      db.run('UPDATE trees SET version = COALESCE(version, 1) + 1 WHERE id = ? OR tree_code = ?', [id, id], () => {
+        res.json({
+          success: true,
+          message: 'Cập nhật thông tin cây xanh thành công'
+        });
       });
-    }
-
-    if (result.changes === 0) {
-      return res.status(404).json({
-        success: false,
-        message: 'Không tìm thấy cây cần cập nhật'
-      });
-    }
-
-    res.json({
-      success: true,
-      message: 'Cập nhật thông tin cây xanh thành công'
     });
-  });
+  };
+
+  if (rawBaseVersion !== undefined && rawBaseVersion !== null && rawBaseVersion !== '') {
+    db.get('SELECT id, tree_code, health_status, COALESCE(version, 1) AS version FROM trees WHERE id = ? OR tree_code = ?', [id, id], (err, row) => {
+      if (err) {
+        return res.status(500).json({ success: false, message: 'Lỗi kiểm tra phiên bản cây', error: err.message });
+      }
+      if (!row) {
+        return res.status(404).json({ success: false, message: 'Không tìm thấy cây cần cập nhật' });
+      }
+      const requestedBaseVersion = Number(rawBaseVersion);
+      const currentVersion = Number(row.version || 1);
+      if (Number.isFinite(requestedBaseVersion) && requestedBaseVersion !== currentVersion) {
+        return res.status(409).json({
+          success: false,
+          conflict: true,
+          entityType: 'TREE',
+          entityId: id,
+          baseVersion: requestedBaseVersion,
+          currentVersion,
+          message: `Phát hiện xung đột phiên bản cây (Base v${requestedBaseVersion} != Server v${currentVersion}).`,
+          currentData: row,
+        });
+      }
+      performUpdate();
+    });
+  } else {
+    performUpdate();
+  }
 };
 
 /**

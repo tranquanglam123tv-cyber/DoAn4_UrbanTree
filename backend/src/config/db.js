@@ -519,6 +519,25 @@ db.serialize(() => {
   addColumnIfNotExists('work_orders', 'total_batches', 'INTEGER DEFAULT 1');
   addColumnIfNotExists('work_orders', 'backlog_trees_count', 'INTEGER DEFAULT 0');
 
+  // 🔒 G1.3 OFFLINE OUTBOX: Cột version cho Optimistic Concurrency Control & bảng idempotency_keys
+  addColumnIfNotExists('trees', 'version', 'INTEGER DEFAULT 1');
+  addColumnIfNotExists('work_orders', 'version', 'INTEGER DEFAULT 1');
+  addColumnIfNotExists('work_order_items', 'version', 'INTEGER DEFAULT 1');
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS idempotency_keys (
+      key TEXT PRIMARY KEY,
+      method TEXT NOT NULL,
+      path TEXT NOT NULL,
+      user_id TEXT,
+      status TEXT DEFAULT 'COMPLETED',
+      status_code INTEGER NOT NULL,
+      response_json TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+  addColumnIfNotExists('idempotency_keys', 'status', "TEXT DEFAULT 'COMPLETED'");
+
   // ==============================================================
   // CHÈN DỮ LIỆU MẪU BAN ĐẦU (SEED DATA)
   // ==============================================================

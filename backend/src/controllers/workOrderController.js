@@ -996,6 +996,32 @@ exports.updateChecklistItem = (req, res) => {
 
       const orderId = item.work_order_id;
 
+      // 🔒 G1.3 VERSION CONFLICT GUARD: Không âm thầm ghi đè nếu dữ liệu trên server đã thay đổi
+      const rawBaseVersion = req.body.base_version ?? req.headers['x-base-version'];
+      if (rawBaseVersion !== undefined && rawBaseVersion !== null && rawBaseVersion !== '') {
+        const currentVersion = Number(item.version || 1);
+        const requestedBaseVersion = Number(rawBaseVersion);
+        if (Number.isFinite(requestedBaseVersion) && requestedBaseVersion !== currentVersion) {
+          return res.status(409).json({
+            success: false,
+            conflict: true,
+            entityType: 'WORK_ORDER_ITEM',
+            entityId: itemId,
+            baseVersion: requestedBaseVersion,
+            currentVersion,
+            message: `Phát hiện xung đột phiên bản (Base v${requestedBaseVersion} != Server v${currentVersion}). Vui lòng đối soát trước khi ghi đè.`,
+            currentData: {
+              id: item.id,
+              status: item.status,
+              notes: item.notes,
+              completed_at: item.completed_at,
+              completed_by: item.completed_by,
+              version: currentVersion,
+            },
+          });
+        }
+      }
+
     db.serialize(() => {
       db.run('BEGIN TRANSACTION');
 
@@ -1008,7 +1034,8 @@ exports.updateChecklistItem = (req, res) => {
           notes = ?,
           completed_at = ?,
           completed_by = ?,
-          completed_by_user_id = ?
+          completed_by_user_id = ?,
+          version = COALESCE(version, 1) + 1
         WHERE id = ?`,
         [
           status,

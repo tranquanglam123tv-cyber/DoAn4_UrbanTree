@@ -34,6 +34,8 @@ import {
 } from 'lucide-react';
 import { useEscapeOverlay } from '../hooks/useEscapeOverlay';
 import { storage } from '../db/storage';
+import { gisWorkerClient } from '../services/gis/gis.worker-client';
+import { GisRiskMatrixResult } from '../workers/gis.types';
 import { Incident, Tree, User } from '../types';
 import {
   getTreeCorridor,
@@ -1144,7 +1146,19 @@ export const MapView: React.FC<MapViewProps> = ({
           .addTo(userLocationLayerRef.current!);
 
         mapInstanceRef.current?.flyTo([lat, lng], 17, { duration: 1.5 });
-        showToast('Đã bắt tọa độ GPS thực tế của bạn!');
+        // ⚡ G1.2 GIS Web Worker: Lọc bán kính 50m ngoài main thread
+        gisWorkerClient
+          .filterByRadius(lat, lng, 50, trees)
+          .then((res) => {
+            if (res.nearestDistanceMeters !== null) {
+              showToast(`📍 Đã bắt GPS! Cây gần nhất cách ${Math.round(res.nearestDistanceMeters)}m (${res.matchedIds.length} cây trong bán kính 50m)`);
+            } else {
+              showToast('Đã bắt tọa độ GPS thực tế của bạn!');
+            }
+          })
+          .catch(() => {
+            showToast('Đã bắt tọa độ GPS thực tế của bạn!');
+          });
       },
       (err) => {
         showToast('Không thể lấy GPS: ' + err.message + '. Bay về trung tâm Cần Thơ.');
@@ -1190,6 +1204,25 @@ export const MapView: React.FC<MapViewProps> = ({
       if (currentZoneTrees[i].healthStatus === 'GOOD') good++;
     }
     return Math.round((good / currentZoneTrees.length) * 100);
+  }, [currentZoneTrees]);
+
+  // ⚡ G1.2 GIS Web Worker: Phân tích ma trận rủi ro ISA TRAQ cho 5.425 cây ngoài main thread
+  const [workerRiskCounts, setWorkerRiskCounts] = useState<GisRiskMatrixResult['counts'] | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    if (currentZoneTrees.length === 0) {
+      setWorkerRiskCounts({ LOW: 0, MODERATE: 0, HIGH: 0, EXTREME: 0 });
+      return;
+    }
+    gisWorkerClient
+      .analyzeRiskMatrix(currentZoneTrees)
+      .then((res) => {
+        if (!cancelled) setWorkerRiskCounts(res.counts);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [currentZoneTrees]);
 
   // Available corridors dynamic based on current province trees

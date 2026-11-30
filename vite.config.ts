@@ -11,6 +11,20 @@ export default defineConfig(() => {
         '@': path.resolve(__dirname, '.'),
       },
     },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            'vendor-react': ['react', 'react-dom'],
+            'vendor-leaflet': ['leaflet'],
+            'vendor-xlsx': ['xlsx'],
+            'vendor-animation': ['gsap', 'lenis', 'motion'],
+            'vendor-icons': ['lucide-react'],
+            'vendor-qr': ['qrcode', 'jsqr'],
+          },
+        },
+      },
+    },
     server: {
       port: 3000,
       host: '0.0.0.0',

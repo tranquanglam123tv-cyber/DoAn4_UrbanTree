@@ -56,3 +56,5 @@ client_secret*.json
 # Archives & Temporary Snapshots
 *.rar
 *.zip
+backups/
+_audit_*

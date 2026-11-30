@@ -3,36 +3,48 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useState, useRef } from 'react';
+import React, { Suspense, lazy, useEffect, useState, useRef } from 'react';
 import Lenis from 'lenis';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { Header } from './components/Header';
 import { HomeLandingView } from './components/HomeLandingView';
-import { DashboardView } from './components/DashboardView';
-import { TreeListView } from './components/TreeListView';
-import { MapView } from './components/MapView';
-import { CareRecordsView } from './components/CareRecordsView';
-import { IncidentsView } from './components/IncidentsView';
-import { BlockchainVerifyView } from './components/BlockchainVerifyView';
-import { TreeQrModal } from './components/TreeQrModal';
-import { TreeDetailModal } from './components/TreeDetailModal';
-import { TreeFormModal } from './components/TreeFormModal';
-import { CareFormModal } from './components/CareFormModal';
-import { QRScannerModal } from './components/QRScannerModal';
-import { PublicTreeModal } from './components/PublicTreeModal';
 import { LoginModal } from './components/LoginModal';
-import { CitizenPortalView } from './components/CitizenPortalView';
-import { StaffWorkstationView } from './components/StaffWorkstationView';
-import { StaffManagementModal } from './components/StaffManagementModal';
-import { WorkOrderCenterView } from './components/WorkOrderCenterView';
-import { NotificationsView } from './components/NotificationsView';
 import { PwaInstallBanner } from './components/PwaInstallBanner';
 import { SporeBackground } from './components/common/SporeBackground';
 import { useRealtimeSync } from './hooks/useRealtimeSync';
 import { useEscapeOverlay } from './hooks/useEscapeOverlay';
+import { useOfflineSync } from './hooks/useOfflineSync';
 import { storage } from './db/storage';
 import { Tree, User } from './types';
+
+// ⚡ G1.1 Code-Splitting: Lazy-load các phân hệ nặng theo nhu cầu điều hướng
+const DashboardView = lazy(() => import('./components/DashboardView').then((m) => ({ default: m.DashboardView })));
+const TreeListView = lazy(() => import('./components/TreeListView').then((m) => ({ default: m.TreeListView })));
+const MapView = lazy(() => import('./components/MapView').then((m) => ({ default: m.MapView })));
+const CareRecordsView = lazy(() => import('./components/CareRecordsView').then((m) => ({ default: m.CareRecordsView })));
+const IncidentsView = lazy(() => import('./components/IncidentsView').then((m) => ({ default: m.IncidentsView })));
+const BlockchainVerifyView = lazy(() => import('./components/BlockchainVerifyView').then((m) => ({ default: m.BlockchainVerifyView })));
+const CitizenPortalView = lazy(() => import('./components/CitizenPortalView').then((m) => ({ default: m.CitizenPortalView })));
+const StaffWorkstationView = lazy(() => import('./components/StaffWorkstationView').then((m) => ({ default: m.StaffWorkstationView })));
+const WorkOrderCenterView = lazy(() => import('./components/WorkOrderCenterView').then((m) => ({ default: m.WorkOrderCenterView })));
+const NotificationsView = lazy(() => import('./components/NotificationsView').then((m) => ({ default: m.NotificationsView })));
+
+// Lazy-load Modals (chỉ tải khi người dùng mở)
+const TreeQrModal = lazy(() => import('./components/TreeQrModal').then((m) => ({ default: m.TreeQrModal })));
+const TreeDetailModal = lazy(() => import('./components/TreeDetailModal').then((m) => ({ default: m.TreeDetailModal })));
+const TreeFormModal = lazy(() => import('./components/TreeFormModal').then((m) => ({ default: m.TreeFormModal })));
+const CareFormModal = lazy(() => import('./components/CareFormModal').then((m) => ({ default: m.CareFormModal })));
+const QRScannerModal = lazy(() => import('./components/QRScannerModal').then((m) => ({ default: m.QRScannerModal })));
+const PublicTreeModal = lazy(() => import('./components/PublicTreeModal').then((m) => ({ default: m.PublicTreeModal })));
+const StaffManagementModal = lazy(() => import('./components/StaffManagementModal').then((m) => ({ default: m.StaffManagementModal })));
+
+const RouteLoadingFallback = () => (
+  <div className="flex flex-col items-center justify-center py-24 gap-3 text-slate-500 dark:text-slate-400">
+    <div className="w-8 h-8 border-2 border-emerald-500/30 border-t-emerald-500 rounded-full animate-spin" />
+    <span className="text-xs font-medium">Đang tải phân hệ...</span>
+  </div>
+);
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -46,6 +58,8 @@ export default function App() {
 
   // ⚡ Kích hoạt Quản lý Kết nối Realtime SSE tập trung cho toàn ứng dụng
   useRealtimeSync(currentUser);
+  // 📶 G1.3 Offline Outbox Sync Engine
+  const { stats: offlineStats, triggerSync: triggerOfflineSync } = useOfflineSync();
   const [isDark, setIsDark] = useState<boolean>(() => {
     const saved = localStorage.getItem('urbantree_theme');
     if (saved) return saved === 'dark';
@@ -303,6 +317,46 @@ export default function App() {
         </div>
       )}
 
+      {/* 📶 G1.3 Offline Outbox Status Pill */}
+      {(!offlineStats.isOnline ||
+        offlineStats.isSyncing ||
+        offlineStats.pendingCount > 0 ||
+        offlineStats.retryWaitCount > 0 ||
+        offlineStats.conflictCount > 0 ||
+        offlineStats.failedCount > 0) && (
+        <div className="fixed bottom-20 sm:bottom-5 left-4 z-50 flex items-center gap-2 px-3.5 py-2 rounded-xl shadow-lg border text-xs font-semibold bg-slate-900/95 text-white border-slate-700 backdrop-blur-md">
+          <span
+            className={`w-2 h-2 rounded-full ${
+              !offlineStats.isOnline
+                ? 'bg-amber-400 animate-pulse'
+                : offlineStats.conflictCount > 0 || offlineStats.failedCount > 0
+                ? 'bg-rose-500'
+                : 'bg-emerald-400 animate-pulse'
+            }`}
+          />
+          <span>
+            {!offlineStats.isOnline
+              ? `Ngoại tuyến · ${offlineStats.pendingCount + offlineStats.retryWaitCount} chờ đồng bộ`
+              : offlineStats.isSyncing
+              ? 'Đang đồng bộ Outbox...'
+              : offlineStats.conflictCount > 0
+              ? `${offlineStats.conflictCount} xung đột dữ liệu`
+              : offlineStats.failedCount > 0
+              ? `${offlineStats.failedCount} thao tác lỗi`
+              : `${offlineStats.pendingCount + offlineStats.retryWaitCount} thao tác chờ đồng bộ`}
+          </span>
+          {offlineStats.isOnline && !offlineStats.isSyncing && (
+            <button
+              type="button"
+              onClick={() => void triggerOfflineSync()}
+              className="ml-1 px-2 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-[11px] font-bold cursor-pointer"
+            >
+              Đồng bộ
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Main Top Header */}
       <Header
         activeTab={activeTab}
@@ -322,7 +376,8 @@ export default function App() {
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-24 lg:pb-8 overflow-x-hidden">
-        {/* Trang Chủ (Landing Page công cộng ai cũng xem được) */}
+        <Suspense fallback={<RouteLoadingFallback />}>
+          {/* Trang Chủ (Landing Page công cộng ai cũng xem được) */}
         {activeTab === 'home' && (
           <HomeLandingView
             currentUser={currentUser}
@@ -546,6 +601,7 @@ export default function App() {
             }}
           />
         )}
+        </Suspense>
       </main>
 
       {/* Footnote */}
@@ -563,7 +619,8 @@ export default function App() {
       </footer>
 
       {/* Modals */}
-      {selectedTreeForDetail && (
+      <Suspense fallback={null}>
+        {selectedTreeForDetail && (
         <TreeDetailModal
           tree={selectedTreeForDetail}
           onClose={() => setSelectedTreeForDetail(null)}
@@ -671,11 +728,12 @@ export default function App() {
         <StaffManagementModal
           isOpen={isStaffManagementOpen}
           onClose={() => setIsStaffManagementOpen(false)}
-          onUserListChanged={() => {
-            showToast('Đã đồng bộ danh sách nhân sự thành công!');
-          }}
-        />
-      )}
+            onUserListChanged={() => {
+              showToast('Đã đồng bộ danh sách nhân sự thành công!');
+            }}
+          />
+        )}
+      </Suspense>
 
       {/* 📱 PWA Native Install Banner */}
       <PwaInstallBanner />
