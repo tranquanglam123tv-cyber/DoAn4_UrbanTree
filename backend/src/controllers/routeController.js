@@ -1,11 +1,10 @@
-const db = require('../config/db');
+const dbAdapter = require('../config/dbAdapter');
 
 /**
- * 🛣️ ROUTE & ZONE CONTROLLER (Wave 2.2 Data Alignment)
- * Cung cấp master data địa bàn vận hành và các tuyến đường từ SQLite Source of Truth
+ * 🛣️ ROUTE & ZONE CONTROLLER (Wave 2.2 Data Alignment -> G2.5 dbAdapter)
  */
 
-exports.getAllRoutes = (req, res) => {
+exports.getAllRoutes = async (req, res) => {
   const query = `
     SELECT 
       r.id,
@@ -24,24 +23,15 @@ exports.getAllRoutes = (req, res) => {
     ORDER BY r.code ASC
   `;
 
-  db.all(query, [], (err, rows) => {
-    if (err) {
-      return res.status(500).json({
-        success: false,
-        message: 'Lỗi truy vấn danh mục tuyến đường',
-        error: err.message
-      });
-    }
-
-    res.json({
-      success: true,
-      total: rows.length,
-      data: rows
-    });
-  });
+  try {
+    const rows = await dbAdapter.all(query, []);
+    res.json({ success: true, total: rows.length, data: rows });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Lỗi truy vấn danh mục tuyến đường', error: err.message });
+  }
 };
 
-exports.getAllOperationalZones = (req, res) => {
+exports.getAllOperationalZones = async (req, res) => {
   const query = `
     SELECT 
       id,
@@ -55,20 +45,11 @@ exports.getAllOperationalZones = (req, res) => {
     ORDER BY code ASC
   `;
 
-  db.all(query, [], (err, rows) => {
-    if (err) {
-      return res.status(500).json({
-        success: false,
-        message: 'Lỗi truy vấn danh mục địa bàn vận hành',
-        error: err.message
-      });
-    }
-
-    res.json({
-      success: true,
-      total: rows.length,
-      data: rows
-    });
-  });
+  try {
+    const rows = await dbAdapter.all(query, []);
+    res.json({ success: true, total: rows.length, data: rows });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Lỗi truy vấn danh mục địa bàn vận hành', error: err.message });
+  }
 };
 

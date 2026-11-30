@@ -1,23 +1,11 @@
-const db = require('../config/db');
+const dbAdapter = require('../config/dbAdapter');
+const cacheService = require('../services/cacheService');
 
-// Helper tiện ích chuyển truy vấn sqlite3 sang Promise
-const queryGet = (sql, params = []) => {
-  return new Promise((resolve, reject) => {
-    db.get(sql, params, (err, row) => {
-      if (err) reject(err);
-      else resolve(row);
-    });
-  });
-};
+const DASHBOARD_STATS_CACHE_KEY = 'urbantree:dashboard:stats';
 
-const queryAll = (sql, params = []) => {
-  return new Promise((resolve, reject) => {
-    db.all(sql, params, (err, rows) => {
-      if (err) reject(err);
-      else resolve(rows || []);
-    });
-  });
-};
+// Helper tiện ích dùng Dual-Driver Adapter (SQLite / PostgreSQL)
+const queryGet = (sql, params = []) => dbAdapter.get(sql, params);
+const queryAll = (sql, params = []) => dbAdapter.all(sql, params);
 
 /**
  * Lấy toàn bộ số liệu thống kê tổng hợp phục vụ Bento Dashboard (Figma A04)
@@ -25,6 +13,10 @@ const queryAll = (sql, params = []) => {
  */
 exports.getDashboardStats = async (req, res) => {
   try {
+    const cached = await cacheService.getJson(DASHBOARD_STATS_CACHE_KEY);
+    if (cached) {
+      return res.json({ ...cached, cached: true });
+    }
     // 1. Thống kê tổng số cây và số lượng loài cây
     const treeOverview = await queryGet(`
       SELECT 
@@ -158,7 +150,7 @@ exports.getDashboardStats = async (req, res) => {
     `);
 
     // Phản hồi cấu trúc chuẩn phục vụ các Bento Cards A04
-    res.json({
+    const payload = {
       success: true,
       timestamp: new Date().toISOString(),
       data: {
@@ -188,7 +180,9 @@ exports.getDashboardStats = async (req, res) => {
           care_records: recentCares
         }
       }
-    });
+    };
+    await cacheService.setJson(DASHBOARD_STATS_CACHE_KEY, payload, 30);
+    res.json(payload);
   } catch (error) {
     res.status(500).json({
       success: false,

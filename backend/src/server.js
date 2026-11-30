@@ -91,6 +91,20 @@ app.use('/api', registryRoutes);              // Legacy endpoint (/api/record, /
 app.use('/api/blockchain', blockchainRoutes); // Chuẩn Master Spec v2 (/api/blockchain/anchor, verify, explorer...)
 
 // Root endpoint kiểm tra trạng thái máy chủ
+const dbAdapter = require('./config/dbAdapter');
+app.get('/health', async (req, res) => {
+  try {
+    const dbOk = await dbAdapter.healthCheck();
+    return res.status(dbOk ? 200 : 503).json({
+      status: dbOk ? 'ok' : 'degraded',
+      driver: dbAdapter.driver,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (err) {
+    return res.status(503).json({ status: 'error', driver: dbAdapter.driver, error: err.message });
+  }
+});
+
 app.get('/', (req, res) => {
   res.json({
     project: 'UrbanTree Backend API, Gemini AI & Blockchain Registry',

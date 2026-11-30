@@ -1,5 +1,4 @@
 const jwt = require('jsonwebtoken');
-const db = require('../config/db');
 
 const JWT_SECRET = process.env.JWT_SECRET || (process.env.NODE_ENV === 'production' ? null : 'urbantree_jwt_super_secret_key_2026_doan4');
 

@@ -530,6 +530,7 @@ db.serialize(() => {
       method TEXT NOT NULL,
       path TEXT NOT NULL,
       user_id TEXT,
+      request_hash TEXT,
       status TEXT DEFAULT 'COMPLETED',
       status_code INTEGER NOT NULL,
       response_json TEXT NOT NULL,
@@ -537,6 +538,7 @@ db.serialize(() => {
     )
   `);
   addColumnIfNotExists('idempotency_keys', 'status', "TEXT DEFAULT 'COMPLETED'");
+  addColumnIfNotExists('idempotency_keys', 'request_hash', 'TEXT');
 
   // ==============================================================
   // CHÈN DỮ LIỆU MẪU BAN ĐẦU (SEED DATA)

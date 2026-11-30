@@ -8,35 +8,12 @@
  * - Tương thích giao dịch (Atomicity support)
  */
 
-const db = require('../config/db');
+const dbAdapter = require('../config/dbAdapter');
 
-// Helper Promise wrappers cho SQLite
-function runQuery(sql, params = []) {
-  return new Promise((resolve, reject) => {
-    db.run(sql, params, function (err) {
-      if (err) return reject(err);
-      resolve({ lastID: this.lastID, changes: this.changes });
-    });
-  });
-}
-
-function getRow(sql, params = []) {
-  return new Promise((resolve, reject) => {
-    db.get(sql, params, (err, row) => {
-      if (err) return reject(err);
-      resolve(row);
-    });
-  });
-}
-
-function getAllRows(sql, params = []) {
-  return new Promise((resolve, reject) => {
-    db.all(sql, params, (err, rows) => {
-      if (err) return reject(err);
-      resolve(rows || []);
-    });
-  });
-}
+// Helper Promise wrappers qua Dual-Driver dbAdapter (SQLite / PostgreSQL)
+const runQuery = (sql, params = []) => dbAdapter.run(sql, params);
+const getRow = (sql, params = []) => dbAdapter.get(sql, params);
+const getAllRows = (sql, params = []) => dbAdapter.all(sql, params);
 
 function mapRowToNotification(row) {
   if (!row) return null;
