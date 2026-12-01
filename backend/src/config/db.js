@@ -520,112 +520,109 @@ db.serialize(() => {
   addColumnIfNotExists('work_orders', 'backlog_trees_count', 'INTEGER DEFAULT 0');
 
   // ==============================================================
-  // CHÈN DỮ LIỆU MẪU BAN ĐẦU (SEED DATA)
+  // CHÈN DỮ LIỆU MẪU BAN ĐẦU (SEED DATA) - TUẦN TỰ TRÁNH LỖI FK
   // ==============================================================
+  function seedIfEmpty(tableName, logMessage, insertSql, rows, onDone) {
+    db.get(`SELECT COUNT(*) AS count FROM ${tableName}`, (err, row) => {
+      if (err || !row || row.count > 0) {
+        if (onDone) onDone();
+        return;
+      }
+      console.log(logMessage);
+      db.serialize(() => {
+        const stmt = db.prepare(insertSql);
+        rows.forEach((r) => stmt.run(r));
+        stmt.finalize(() => {
+          if (onDone) onDone();
+        });
+      });
+    });
+  }
+
   // 1. Seed Users
-  db.get("SELECT COUNT(*) AS count FROM users", (err, row) => {
-    if (!err && row && row.count === 0) {
-      console.log('👤 Đang khởi tạo danh mục Người dùng mẫu...');
-      // 🔒 Mật khẩu băm chuẩn bcrypt ($2b$10$): admin123 cho admin, 123456 cho nhân viên
-      const sampleUsers = [
-        ['admin', 'admin@urbantree.vn', '$2b$10$k26tFkJrtqvbsOvdxhCTFOpUxdlc/E.wrAs7A4eITax/mruO5rVGO', 'Đặng Thế Thuận (Admin)', '0901234567', 'ADMIN', 'ACTIVE'],
-        ['staff_lam', 'lam@urbantree.vn', '$2b$10$11n47YPAG7111L4C6epoGu5lYDo40u67OsyTi/1UlfJ1OV5jPhu86', 'Trần Quang Lâm (Kỹ sư Blockchain)', '0907654321', 'STAFF', 'ACTIVE'],
-        ['staff_thuan', 'thuan@urbantree.vn', '$2b$10$11n47YPAG7111L4C6epoGu5lYDo40u67OsyTi/1UlfJ1OV5jPhu86', 'Đặng Thế Thuận (Kỹ sư Backend)', '0901112233', 'STAFF', 'ACTIVE']
-      ];
-      const stmt = db.prepare("INSERT INTO users (username, email, password_hash, full_name, phone, role, status) VALUES (?, ?, ?, ?, ?, ?, ?)");
-      sampleUsers.forEach(u => stmt.run(u));
-      stmt.finalize();
-    }
-  });
+  const sampleUsers = [
+    ['admin', 'admin@urbantree.vn', '$2b$10$k26tFkJrtqvbsOvdxhCTFOpUxdlc/E.wrAs7A4eITax/mruO5rVGO', 'Đặng Thế Thuận (Admin)', '0901234567', 'ADMIN', 'ACTIVE'],
+    ['staff_lam', 'lam@urbantree.vn', '$2b$10$11n47YPAG7111L4C6epoGu5lYDo40u67OsyTi/1UlfJ1OV5jPhu86', 'Trần Quang Lâm (Kỹ sư Blockchain)', '0907654321', 'STAFF', 'ACTIVE'],
+    ['staff_thuan', 'thuan@urbantree.vn', '$2b$10$11n47YPAG7111L4C6epoGu5lYDo40u67OsyTi/1UlfJ1OV5jPhu86', 'Đặng Thế Thuận (Kỹ sư Backend)', '0901112233', 'STAFF', 'ACTIVE']
+  ];
 
   // 2. Seed Tree Types
-  db.get("SELECT COUNT(*) AS count FROM tree_types", (err, row) => {
-    if (!err && row && row.count === 0) {
-      console.log('🌿 Đang khởi tạo danh mục Loài cây đô thị...');
-      const sampleTypes = [
-        ['Cây Bàng Đài Loan', 'Terminalia mantaly', 'Cây thân gỗ nhỏ, tán tầng đẹp, rễ ăn sâu ít phá vỉa hè', 'Tưới nước định kỳ 2 lần/tuần, cắt tỉa cành la đầu mùa mưa', 'ACTIVE'],
-        ['Cây Giáng Hương', 'Pterocarpus macrocarpus', 'Cây gỗ quý, hoa vàng thơm, tạo bóng mát công viên và vỉa hè rộng', 'Bón phân NPK đầu mùa mưa, phòng sâu đục thân hàng năm', 'ACTIVE'],
-        ['Cây Lim Xẹt', 'Peltophorum pterocarpum', 'Cây hoa vàng rực rỡ, tán lá xanh quanh năm, chịu hạn tốt', 'Chăm sóc thường xuyên 3 năm đầu, sau đó tỉa cành định kỳ', 'ACTIVE'],
-        ['Cây Sao Đen', 'Hopea odorata', 'Cây bóng mát đại mộc, thân thẳng tắp, tuổi thọ cao', 'Quản lý chiều cao, cắt tỉa cành mục trước mùa bão lũ', 'ACTIVE']
-      ];
-      const stmt = db.prepare("INSERT INTO tree_types (name, scientific_name, description, care_guide, status) VALUES (?, ?, ?, ?, ?)");
-      sampleTypes.forEach(t => stmt.run(t));
-      stmt.finalize();
-    }
-  });
+  const sampleTypes = [
+    ['Cây Bàng Đài Loan', 'Terminalia mantaly', 'Cây thân gỗ nhỏ, tán tầng đẹp, rễ ăn sâu ít phá vỉa hè', 'Tưới nước định kỳ 2 lần/tuần, cắt tỉa cành la đầu mùa mưa', 'ACTIVE'],
+    ['Cây Giáng Hương', 'Pterocarpus macrocarpus', 'Cây gỗ quý, hoa vàng thơm, tạo bóng mát công viên và vỉa hè rộng', 'Bón phân NPK đầu mùa mưa, phòng sâu đục thân hàng năm', 'ACTIVE'],
+    ['Cây Lim Xẹt', 'Peltophorum pterocarpum', 'Cây hoa vàng rực rỡ, tán lá xanh quanh năm, chịu hạn tốt', 'Chăm sóc thường xuyên 3 năm đầu, sau đó tỉa cành định kỳ', 'ACTIVE'],
+    ['Cây Sao Đen', 'Hopea odorata', 'Cây bóng mát đại mộc, thân thẳng tắp, tuổi thọ cao', 'Quản lý chiều cao, cắt tỉa cành mục trước mùa bão lũ', 'ACTIVE']
+  ];
 
   // 3. Seed Trees
-  db.get("SELECT COUNT(*) AS count FROM trees", (err, row) => {
-    if (!err && row && row.count === 0) {
-      console.log('🌱 Đang chèn dữ liệu mẫu cây xanh...');
-      const sampleTrees = [
-        ['TREE-001', 1, 'Cây Bàng Đài Loan', 'Công viên 23/9, Q.1, TP.HCM', 'Công viên 23/9, Đường Phạm Ngũ Lão, P. Phạm Ngũ Lão, Q.1', 10.7684, 106.6934, '2023-01-15', 5.2, 22.0, 'Tốt', 'ACTIVE'],
-        ['TREE-002', 2, 'Cây Giáng Hương', 'Đường Nguyễn Huệ, Q.1, TP.HCM', 'Phố đi bộ Nguyễn Huệ, P. Bến Nghé, Q.1', 10.7745, 106.7032, '2022-08-20', 6.5, 30.5, 'Tốt', 'ACTIVE'],
-        ['TREE-003', 3, 'Cây Lim Xẹt', 'Công viên Tao Đàn, Q.3, TP.HCM', 'Công viên Tao Đàn, Đường Trương Định, P. Bến Thành, Q.1', 10.7758, 106.6912, '2021-05-10', 8.0, 38.0, 'Cần chăm sóc', 'ACTIVE']
-      ];
-      const stmt = db.prepare("INSERT INTO trees (tree_code, tree_type_id, species, location_name, address, latitude, longitude, planted_date, height_meter, diameter_cm, health_status, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-      sampleTrees.forEach(tree => stmt.run(tree));
-      stmt.finalize();
-    }
-  });
+  const sampleTrees = [
+    ['TREE-001', 1, 'Cây Bàng Đài Loan', 'Công viên 23/9, Q.1, TP.HCM', 'Công viên 23/9, Đường Phạm Ngũ Lão, P. Phạm Ngũ Lão, Q.1', 10.7684, 106.6934, '2023-01-15', 5.2, 22.0, 'Tốt', 'ACTIVE'],
+    ['TREE-002', 2, 'Cây Giáng Hương', 'Đường Nguyễn Huệ, Q.1, TP.HCM', 'Phố đi bộ Nguyễn Huệ, P. Bến Nghé, Q.1', 10.7745, 106.7032, '2022-08-20', 6.5, 30.5, 'Tốt', 'ACTIVE'],
+    ['TREE-003', 3, 'Cây Lim Xẹt', 'Công viên Tao Đàn, Q.3, TP.HCM', 'Công viên Tao Đàn, Đường Trương Định, P. Bến Thành, Q.1', 10.7758, 106.6912, '2021-05-10', 8.0, 38.0, 'Cần chăm sóc', 'ACTIVE']
+  ];
 
   // 4. Seed Maintenance Rules (Định kỳ chăm sóc tuyến)
-  db.get("SELECT COUNT(*) AS count FROM maintenance_rules", (err, row) => {
-    if (!err && row && row.count === 0) {
-      console.log('📋 Đang khởi tạo danh mục Quy tắc bảo dưỡng mẫu (maintenance_rules)...');
-      const initialRules = [
-        ['rule-prune-hb', 'RULE-PRUNE-HB', 'Cắt tỉa an toàn hành lang điện & hạ tán', 'ROUTE', 'route-hoa-binh', 'PRUNING', 'HIGH', 30, JSON.stringify(['HEAVY_PRUNING', 'AERIAL_PLATFORM']), 1],
-        ['rule-water-304', 'RULE-WATER-304', 'Tưới nước duy trì sinh trưởng mùa khô', 'ROUTE', 'route-30-4', 'WATERING', 'MEDIUM', 7, JSON.stringify(['WATERING']), 1],
-        ['rule-fert-cmt8', 'RULE-FERT-CMT8', 'Bón phân vi sinh & kích rễ định kỳ', 'ROUTE', 'route-cmt8', 'FERTILIZATION', 'NORMAL', 60, JSON.stringify(['FERTILIZING']), 1],
-        ['rule-prune-vvk', 'RULE-PRUNE-VVK', 'Cắt tỉa cành vươn tĩnh không đại lộ', 'ROUTE', 'route-vo-van-kiet', 'PRUNING', 'HIGH', 45, JSON.stringify(['HEAVY_PRUNING']), 1],
-        ['rule-surv-32', 'RULE-SURV-32', 'Khảo sát chẩn đoán sâu đục thân & mối mọt', 'ROUTE', 'route-3-2', 'SURVEY', 'NORMAL', 90, JSON.stringify(['PEST_CONTROL']), 1]
-      ];
-      const stmt = db.prepare(`
-        INSERT INTO maintenance_rules (id, code, name, scope_type, route_id, task_type, priority, interval_days, required_capabilities, is_active)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `);
-      initialRules.forEach(r => stmt.run(r));
-      stmt.finalize();
-    }
-  });
+  const initialRules = [
+    ['rule-prune-hb', 'RULE-PRUNE-HB', 'Cắt tỉa an toàn hành lang điện & hạ tán', 'ROUTE', 'route-hoa-binh', 'PRUNING', 'HIGH', 30, JSON.stringify(['HEAVY_PRUNING', 'AERIAL_PLATFORM']), 1],
+    ['rule-water-304', 'RULE-WATER-304', 'Tưới nước duy trì sinh trưởng mùa khô', 'ROUTE', 'route-30-4', 'WATERING', 'MEDIUM', 7, JSON.stringify(['WATERING']), 1],
+    ['rule-fert-cmt8', 'RULE-FERT-CMT8', 'Bón phân vi sinh & kích rễ định kỳ', 'ROUTE', 'route-cmt8', 'FERTILIZATION', 'NORMAL', 60, JSON.stringify(['FERTILIZING']), 1],
+    ['rule-prune-vvk', 'RULE-PRUNE-VVK', 'Cắt tỉa cành vươn tĩnh không đại lộ', 'ROUTE', 'route-vo-van-kiet', 'PRUNING', 'HIGH', 45, JSON.stringify(['HEAVY_PRUNING']), 1],
+    ['rule-surv-32', 'RULE-SURV-32', 'Khảo sát chẩn đoán sâu đục thân & mối mọt', 'ROUTE', 'route-3-2', 'SURVEY', 'NORMAL', 90, JSON.stringify(['PEST_CONTROL']), 1]
+  ];
 
   // 5. Seed Operational Zones (Địa bàn vận hành Ninh Kiều, Bình Thủy, Cái Răng)
-  db.get("SELECT COUNT(*) AS count FROM operational_zones", (err, row) => {
-    if (!err && row && row.count === 0) {
-      console.log('🗺️ Đang khởi tạo danh mục Địa bàn vận hành (operational_zones)...');
-      const initialZones = [
-        ['zone-ninh-kieu', 'ZONE-NK', 'Quận Ninh Kiều (Trung Tâm Đô Thị)', 'Quận Ninh Kiều', 'Vùng lõi trung tâm hành chính thương mại, mật độ giao thông rất cao, nhiều cây cổ thụ loại 3.', 'ACTIVE'],
-        ['zone-binh-thuy', 'ZONE-BT', 'Quận Bình Thủy (Hành Lang Sân Bay & Ven Sông)', 'Quận Bình Thủy', 'Khu vực ven sông Hậu và trục kết nối Cảng hàng không Quốc tế Cần Thơ, thường xuyên chịu gió lốc mùa mưa.', 'ACTIVE'],
-        ['zone-cai-rang', 'ZONE-CR', 'Quận Cái Răng (Khu Đô Thị Mới Nam Cần Thơ)', 'Quận Cái Răng', 'Vùng đô thị mở rộng phía Nam sông Cần Thơ, nhiều tuyến đại lộ lớn nhiều cây mới trồng loại 1 và loại 2.', 'ACTIVE']
-      ];
-      const stmt = db.prepare(`
-        INSERT INTO operational_zones (id, code, name, district, description, status)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `);
-      initialZones.forEach(z => stmt.run(z));
-      stmt.finalize();
-    }
-  });
+  const initialZones = [
+    ['zone-ninh-kieu', 'ZONE-NK', 'Quận Ninh Kiều (Trung Tâm Đô Thị)', 'Quận Ninh Kiều', 'Vùng lõi trung tâm hành chính thương mại, mật độ giao thông rất cao, nhiều cây cổ thụ loại 3.', 'ACTIVE'],
+    ['zone-binh-thuy', 'ZONE-BT', 'Quận Bình Thủy (Hành Lang Sân Bay & Ven Sông)', 'Quận Bình Thủy', 'Khu vực ven sông Hậu và trục kết nối Cảng hàng không Quốc tế Cần Thơ, thường xuyên chịu gió lốc mùa mưa.', 'ACTIVE'],
+    ['zone-cai-rang', 'ZONE-CR', 'Quận Cái Răng (Khu Đô Thị Mới Nam Cần Thơ)', 'Quận Cái Răng', 'Vùng đô thị mở rộng phía Nam sông Cần Thơ, nhiều tuyến đại lộ lớn nhiều cây mới trồng loại 1 và loại 2.', 'ACTIVE']
+  ];
 
   // 6. Seed Routes (5 Tuyến đường trọng điểm Cần Thơ)
-  db.get("SELECT COUNT(*) AS count FROM routes", (err, row) => {
-    if (!err && row && row.count === 0) {
-      console.log('🛣️ Đang khởi tạo danh mục 5 Tuyến đường huyết mạch (routes)...');
-      const initialRoutes = [
-        ['route-hoa-binh', 'zone-ninh-kieu', 'COR-HB', 'Đại Lộ Hòa Bình', 'Trục đại lộ trung tâm Ninh Kiều dài 1.8km, cây Sao đen, Dầu rái loại 2 & 3', 'Vòng xoay Ngã tư Bưu điện Cần Thơ', 'Tượng đài Bác Hồ - Bến Ninh Kiều', 420, 'ACTIVE'],
-        ['route-30-4', 'zone-ninh-kieu', 'COR-304', 'Đường 30 Tháng 4', 'Trục huyết mạch dài 3.2km nối Ninh Kiều sang Cái Răng', 'Ngã tư Hòa Bình - 30/4', 'Cầu Đầu Sấu', 610, 'ACTIVE'],
-        ['route-cmt8', 'zone-binh-thuy', 'COR-CMT8', 'Đường Cách Mạng Tháng 8', 'Trục ven sông Hậu dài 4.5km, nhiều cây xà cừ cổ thụ mùa bão dễ gãy nhánh', 'Cầu Cái Khế', 'Cầu Bình Thủy', 780, 'ACTIVE'],
-        ['route-vo-van-kiet', 'zone-binh-thuy', 'COR-VVK', 'Đường Võ Văn Kiệt', 'Trục đại lộ nối trung tâm ra Sân bay Cần Thơ dài 6.2km, dải phân cách rộng', 'Ngã tư Mậu Thân - Võ Văn Kiệt', 'Sân Bay Quốc Tế Cần Thơ', 850, 'ACTIVE'],
-        ['route-3-2', 'zone-ninh-kieu', 'COR-32', 'Đường 3 Tháng 2', 'Trục đô thị sinh viên và thương mại dài 3.8km', 'Ngã ba Hùng Vương - 3/2', 'Cầu Rạch Ngỗng 2', 540, 'ACTIVE']
-      ];
-      const stmt = db.prepare(`
-        INSERT INTO routes (id, zone_id, code, name, description, start_point, end_point, total_trees_count, status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `);
-      initialRoutes.forEach(r => stmt.run(r));
-      stmt.finalize();
-    }
-  });
+  const initialRoutes = [
+    ['route-hoa-binh', 'zone-ninh-kieu', 'COR-HB', 'Đại Lộ Hòa Bình', 'Trục đại lộ trung tâm Ninh Kiều dài 1.8km, cây Sao đen, Dầu rái loại 2 & 3', 'Vòng xoay Ngã tư Bưu điện Cần Thơ', 'Tượng đài Bác Hồ - Bến Ninh Kiều', 420, 'ACTIVE'],
+    ['route-30-4', 'zone-ninh-kieu', 'COR-304', 'Đường 30 Tháng 4', 'Trục huyết mạch dài 3.2km nối Ninh Kiều sang Cái Răng', 'Ngã tư Hòa Bình - 30/4', 'Cầu Đầu Sấu', 610, 'ACTIVE'],
+    ['route-cmt8', 'zone-binh-thuy', 'COR-CMT8', 'Đường Cách Mạng Tháng 8', 'Trục ven sông Hậu dài 4.5km, nhiều cây xà cừ cổ thụ mùa bão dễ gãy nhánh', 'Cầu Cái Khế', 'Cầu Bình Thủy', 780, 'ACTIVE'],
+    ['route-vo-van-kiet', 'zone-binh-thuy', 'COR-VVK', 'Đường Võ Văn Kiệt', 'Trục đại lộ nối trung tâm ra Sân bay Cần Thơ dài 6.2km, dải phân cách rộng', 'Ngã tư Mậu Thân - Võ Văn Kiệt', 'Sân Bay Quốc Tế Cần Thơ', 850, 'ACTIVE'],
+    ['route-3-2', 'zone-ninh-kieu', 'COR-32', 'Đường 3 Tháng 2', 'Trục đô thị sinh viên và thương mại dài 3.8km', 'Ngã ba Hùng Vương - 3/2', 'Cầu Rạch Ngỗng 2', 540, 'ACTIVE']
+  ];
+
+  // Chạy tuần tự đảm bảo bảng cha (tree_types, operational_zones) hoàn tất trước bảng con (trees, routes)
+  seedIfEmpty(
+    'users',
+    '👤 Đang khởi tạo danh mục Người dùng mẫu...',
+    'INSERT INTO users (username, email, password_hash, full_name, phone, role, status) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    sampleUsers,
+    () => seedIfEmpty(
+      'tree_types',
+      '🌿 Đang khởi tạo danh mục Loài cây đô thị...',
+      'INSERT INTO tree_types (name, scientific_name, description, care_guide, status) VALUES (?, ?, ?, ?, ?)',
+      sampleTypes,
+      () => seedIfEmpty(
+        'trees',
+        '🌱 Đang chèn dữ liệu mẫu cây xanh...',
+        'INSERT INTO trees (tree_code, tree_type_id, species, location_name, address, latitude, longitude, planted_date, height_meter, diameter_cm, health_status, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        sampleTrees,
+        () => seedIfEmpty(
+          'maintenance_rules',
+          '📋 Đang khởi tạo danh mục Quy tắc bảo dưỡng mẫu (maintenance_rules)...',
+          'INSERT INTO maintenance_rules (id, code, name, scope_type, route_id, task_type, priority, interval_days, required_capabilities, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          initialRules,
+          () => seedIfEmpty(
+            'operational_zones',
+            '🗺️ Đang khởi tạo danh mục Địa bàn vận hành (operational_zones)...',
+            'INSERT INTO operational_zones (id, code, name, district, description, status) VALUES (?, ?, ?, ?, ?, ?)',
+            initialZones,
+            () => seedIfEmpty(
+              'routes',
+              '🛣️ Đang khởi tạo danh mục 5 Tuyến đường huyết mạch (routes)...',
+              'INSERT INTO routes (id, zone_id, code, name, description, start_point, end_point, total_trees_count, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+              initialRoutes
+            )
+          )
+        )
+      )
+    )
+  );
   // ==============================================================
   // 12. BẢNG BÁO CÁO PHẢN ÁNH SỰ CỐ TRÙNG LẶP (incident_duplicate_reports)
   // Phục vụ cơ chế Deduplication: Lưu danh sách người dân cùng phản ánh sự cố
