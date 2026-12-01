@@ -1,13 +1,13 @@
-# CHƯƠNG: MÔ TẢ CHI TIẾT GIAO DIỆN NGƯỜI DÙNG (UI)
+# CHƯƠNG 6. MÔ TẢ CHI TIẾT GIAO DIỆN NGƯỜI DÙNG (UI)
 
 > **Dự án:** UrbanTree — Hệ thống Quản lý Cây xanh Đô thị tích hợp QR Code & Blockchain (`DoAn4_UrbanTree`)  
-> **Tài liệu tham chiếu:** `DO AN 4.pdf` / `DO AN 4.docx`, mã nguồn Frontend (`src/components/*`), Backend Micro-Portals (`backend/src/public/*.html`), và cấu hình Mobile/PWA (`mobile/`, `public/manifest.json`).
+> **Bộ ảnh chụp đính kèm:** 36 hình ảnh (2 sơ đồ kiến trúc/luồng chuyển màn hình + 34 ảnh chụp thực tế toàn bộ cổng truy cập, màn hình chính, sub-tab, modal nghiệp vụ, drawer chi tiết và giao diện di động trong `tailieu/screens/`).
 
 ---
 
-## 1. Tổng quan giao diện chung (Overview)
+## 6.1. Tổng quan giao diện chung (Overview)
 
-### 1.1. Phong cách thiết kế (Design System & Visual Language)
+### 6.1.1. Phong cách thiết kế (Design System & Visual Language)
 
 Giao diện của hệ thống **UrbanTree** được xây dựng theo phong cách **hiện đại, trực quan và lấy dữ liệu không gian – bản đồ làm trung tâm** (*Map & Data-Driven UI*), kết hợp giữa tính nghiêm túc của cổng điều hành đô thị thông minh và sự thân thiện của hệ sinh thái xanh:
 
@@ -16,324 +16,231 @@ Giao diện của hệ thống **UrbanTree** được xây dựng theo phong cá
   - **Chế độ Tối (Dark Mode):** Hỗ trợ chuyển đổi trực tiếp trên thanh tiêu đề (`Header.tsx`) với nền tối sâu (`#070e0a`, `#0c1812`) và chữ nhấn xanh ngọc (`#00FF9D` / `emerald-400`), giúp kỹ thuật viên thực địa quan sát tốt vào ban đêm hoặc ngoài trời nắng gắt.
   - **Mã màu trạng thái nghiệp vụ:** Xanh ngọc (`GOOD` / Hợp lệ On-chain), Xám xanh (`FAIR` / Bình thường), Vàng hổ phách (`POOR` / Chờ xử lý / Mùa bão), Đỏ hoa hồng (`CRITICAL` / Sự cố khẩn cấp / Phát hiện sai lệch Hash Mismatch).
 - **Phong cách thẻ Bento & Glassmorphism:** Các khối KPI, bảng điều phối và thẻ thông tin sử dụng hiệu ứng kính mờ (`backdrop-blur`), bo góc lớn (`rounded-2xl`, `rounded-3xl`), viền mảnh (`border-slate-200`, `border-emerald-500/20`), kết hợp các hiệu ứng phản hồi vi mô (*micro-interactions*) như mầm cây phát sáng (`GlowingSprout`), hạt sinh học nền nhẹ (`SporeBackground`, `AmbientSunLeavesBackground`) và tia quét laser khi xác minh Blockchain.
-- **Trực quan hóa bằng Bản đồ GIS & Bảng dữ liệu:** Dữ liệu cây xanh được trình bày song song qua **Bản đồ số tương tác Leaflet** (`MapView.tsx`) và **Bảng dữ liệu phân trang / chế độ Tuyến phố / Lưới thẻ** (`TreeListView.tsx`, `admin.html`, `verifier.html`), cho phép người dùng chuyển đổi linh hoạt tùy theo tác vụ tra cứu vị trí hay xử lý hàng loạt.
+- **Trực quan hóa đa dạng góc nhìn:** Dữ liệu cây xanh được trình bày song song qua **Bản đồ số tương tác Leaflet** (`MapView.tsx`), **Chế độ Tuyến phố**, **Lưới thẻ** và **Bảng dữ liệu phân trang** (`TreeListView.tsx`, `admin.html`, `verifier.html`), đồng thời hỗ trợ trượt **Right Slide-Over Drawer** (`TreeDetailModal.tsx`, `CorridorWorkOrderModal.tsx`) và các **Modal chuyên biệt** cho từng tác vụ.
 
-### 1.2. Bố cục chung của hệ thống (Layout Architecture)
+### 6.1.2. Bố cục chung của hệ thống (Layout Architecture)
 
 Hệ thống `DoAn4_UrbanTree` tổ chức giao diện theo mô hình **hai lớp cổng truy cập bổ trợ nhau**:
-1. **Ứng dụng Web SPA hợp nhất (`src/App.tsx`, Vite dev `localhost:3000`):** Cung cấp đầy đủ toàn bộ chức năng cho 3 vai trò (`CITIZEN`, `STAFF`, `ADMIN`) trong một bố cục chuẩn hóa.
+1. **Ứng dụng Web SPA hợp nhất (`src/App.tsx`, cổng `localhost:3000`):** Cung cấp đầy đủ toàn bộ chức năng cho 3 vai trò (`CITIZEN`, `STAFF`, `ADMIN`) trong một bố cục chuẩn hóa.
 2. **Ba cổng Web chuyên biệt trên máy chủ Backend (`backend/src/server.js`, cổng `localhost:5001`):** Phục vụ nhanh từng luồng nghiệp vụ độc lập qua các route `/citizen`, `/admin`, `/verifier` (tương ứng `citizen.html`, `admin.html`, `verifier.html`).
-
-Cấu trúc khung bố cục (*App Shell*) của hệ thống gồm 4 vùng chính:
 
 | Vùng bố cục | Thành phần nguồn | Vai trò & Nội dung hiển thị |
 | :--- | :--- | :--- |
-| **1. Thanh Header / Điều hướng chính** | `src/components/Header.tsx`<br>`header` trong `citizen.html`, `admin.html`, `verifier.html` | - **Bên trái:** Logo UrbanTree (`LOGO.png`) hoặc biểu tượng phân hệ kèm tên cổng và trạng thái kết nối (Node EVM / Live Dispatch).<br>- **Chính giữa (Desktop `lg+`):** Thanh điều hướng dạng viên thuốc (*pill navigation*) chứa tối đa 5 không gian làm việc theo vai trò (Ví dụ Admin: `TỔNG QUAN`, `TÀI SẢN CÂY` [chuyển nhanh `BẢNG`/`BẢN ĐỒ`], `ĐIỀU HÀNH & XE`, `SỰ CỐ`, `KIỂM TOÁN`).<br>- **Bên phải:** Nút Quét mã QR nhanh, nút chuyển Sáng/Tối, Chuông thông báo (`NotificationsView`), và Menu hồ sơ người dùng / chuyển vai trò hoặc liên kết chéo giữa `/citizen`, `/admin`, `/verifier`. |
-| **2. Dải cảnh báo khẩn cấp (Sub-header Ticker)** | `EmergencyStormTicker.tsx` | Thanh thông báo động nằm ngay dưới Header, hiển thị số lượng cây cần rà soát cắt tỉa trước mùa mưa bão và nút kích hoạt điều phối lệnh công tác nhanh cho Admin/Staff. |
-| **3. Khu vực nội dung chính (Main Workspace)** | `<main>` trong `src/App.tsx`<br>và `<main>` trong các cổng `:5001` | Chiếm toàn bộ phần thân trang (`max-w-7xl` cho ứng dụng điều hành, `max-w-6xl` cho Verifier, `max-w-md` cho Mobile Citizen), hiển thị động theo tab/cổng đang chọn: Bản đồ GIS, Dashboard KPI, Bảng danh mục cây, Danh sách sự cố hoặc Bảng điều khiển kiểm toán Blockchain. |
-| **4. Thanh điều hướng di động & Footer** | Bottom Nav (`lg:hidden` trong `Header.tsx`) & `<footer>` (`src/App.tsx`) | - **Mobile Bottom Bar (`< 1024px`):** Thanh điều hướng 5 nút bám đáy màn hình với nút **Quét QR** nổi bật ở chính giữa, tối ưu thao tác một tay cho Người dân và Kỹ thuật viên.<br>- **Footer:** Hiển thị bản quyền `UrbanTree © 2026`, địa chỉ Smart Contract EVM (`0x71C8...12C8`) và chuẩn băm (`SHA-256 Canonical v1`). |
+| **1. Thanh Header / Điều hướng chính** | `src/components/Header.tsx`<br>`header` trong `citizen.html`, `admin.html`, `verifier.html` | - **Bên trái:** Logo UrbanTree (`LOGO.png`) hoặc biểu tượng phân hệ kèm tên cổng và trạng thái kết nối (Node EVM / Live Dispatch).<br>- **Chính giữa (Desktop `lg+`):** Thanh điều hướng dạng viên thuốc (*pill navigation*) chứa các không gian làm việc theo vai trò (Admin: `TỔNG QUAN`, `TÀI SẢN CÂY` [`BẢNG`/`BẢN ĐỒ`], `ĐIỀU HÀNH & XE`, `SỰ CỐ`, `KIỂM TOÁN`).<br>- **Bên phải:** Nút Quét mã QR nhanh, nút chuyển Sáng/Tối, Chuông thông báo (`NotificationsView`), và Menu hồ sơ / chuyển vai trò hoặc liên kết chéo `/citizen`, `/admin`, `/verifier`. |
+| **2. Dải cảnh báo khẩn cấp (Sub-header Ticker)** | `EmergencyStormTicker.tsx` | Thanh thông báo động nằm ngay dưới Header, hiển thị chiến dịch cắt tỉa phòng chống giông bão và nút **`Xử lý ngay`** để điều phối nhanh lệnh công tác. |
+| **3. Khu vực nội dung chính (Main Workspace)** | `<main>` trong `src/App.tsx`<br>và `<main>` trong các cổng `:5001` | Chiếm toàn bộ phần thân trang (`max-w-7xl` cho ứng dụng điều hành, `max-w-6xl` cho Verifier, `max-w-md` cho Mobile Citizen), hiển thị động theo tab/cổng đang chọn. |
+| **4. Thanh điều hướng di động & Footer** | Bottom Nav (`lg:hidden` trong `Header.tsx`) & `<footer>` (`src/App.tsx`) | - **Mobile Bottom Bar (`< 1024px`):** Thanh điều hướng 5 nút bám đáy màn hình với nút **Quét QR** nổi bật ở chính giữa (`Trang chủ`, `Bản đồ`, `QR`, `Báo sự cố`, `Của tôi`).<br>- **Footer:** Hiển thị bản quyền `UrbanTree © 2026`, địa chỉ Smart Contract EVM và chuẩn băm (`SHA-256 Canonical v1`). |
 
-> **Ghi chú về điều hướng kiểu Sidebar & Drawer:** Thay cho thanh Sidebar cố định chiếm chiều ngang trên bản đồ, hệ thống sử dụng **Top Pill Navigation** kết hợp **Right Slide-Over Drawer** (`RightSlideOverDrawer.tsx`, `TreeDetailModal.tsx`) và các **Modal chuyên sâu** (`StaffManagementModal.tsx`, `TreeFormModal.tsx`) trượt từ cạnh phải hoặc nổi giữa màn hình. Cách bố trí này giúp khu vực Bản đồ GIS và Bảng dữ liệu giữ được tối đa diện tích hiển thị trên cả màn hình rộng và máy tính bảng.
-
-### 1.3. Trải nghiệm đa nền tảng (Multi-Platform Experience)
+### 6.1.3. Trải nghiệm đa nền tảng & Giao diện Mobile Responsive
 
 | Nhóm đối tượng | Nền tảng & Điểm truy cập | Tối ưu hóa trải nghiệm (UX) |
 | :--- | :--- | :--- |
-| **Ban Quản trị (`ADMIN`)** | - Web Desktop (`localhost:3000` tab Tổng quan / Tài sản cây / Sự cố)<br>- Cổng Điều phối nhanh (`localhost:5001/admin`) | - Giao diện màn hình rộng (`max-w-7xl`), hỗ trợ lưới 4–5 thẻ KPI, bảng dữ liệu nhiều cột có tìm kiếm – lọc đa tầng, thao tác hàng loạt (nhập Excel cây xanh/nhân sự, neo Blockchain hàng loạt) và xuất bản in báo cáo hành chính khổ **A4**. |
-| **Kỹ thuật viên thực địa (`STAFF`)** | - Web Responsive / Mobile Browser (`StaffWorkstationView.tsx`, `WorkOrderCenterView.tsx`)<br>- PWA cài đặt trên điện thoại (`manifest.json`, `sw.js`) | - Chuyển đổi sang **Bottom Navigation Bar** trên màn hình `< 1024px` với nút **Quét QR** ở trung tâm.<br>- Tích hợp **Radar GPS** định vị cây gần nhất, nhập liệu nhanh 10 giây/cây, hỗ trợ ghi chú bằng giọng nói (*Micro*). |
-| **Người dân (`CITIZEN`)** | - Web Mobile-first / PWA (`localhost:5001/citizen`)<br>- Cổng Cộng đồng trên Web SPA (`HomeLandingView.tsx`, `MapView.tsx`, `CitizenPortalView.tsx`)<br>- Dự án khung Mobile Flutter (`mobile/` cho Android/iOS) | - Thiết kế ưu tiên màn hình dọc (`max-w-md` trên `/citizen`), quét QR trên thân cây mở trực tiếp hồ sơ và form báo cáo sự cố **không cần đăng nhập**.<br>- Vé tiếp nhận cứu hộ dạng *Boarding Pass* có mã vạch và đồng hồ đếm ngược **SLA 60 phút** tạo cảm giác minh bạch, tin cậy. |
-| **Kiểm toán viên (`VERIFIER`)** | - Cổng Kiểm toán độc lập (`localhost:5001/verifier`)<br>- Tab `KIỂM TOÁN` trên Web SPA (`BlockchainVerifyView.tsx`) | - Bố cục 2 khối rõ ràng: bảng tra cứu đối soát mã băm (A19) và sổ cái giao dịch On-chain (A18), hiển thị font đơn cách (`JetBrains Mono`) giúp đối chiếu chính xác từng ký tự `SHA-256` và `TxHash`. |
+| **Ban Quản trị (`ADMIN`)** | - Web Desktop (`localhost:3000`)<br>- Cổng Điều phối (`localhost:5001/admin`) | Giao diện màn hình rộng (`max-w-7xl`), hỗ trợ lưới 5 thẻ KPI drill-down, bảng dữ liệu đa tầng, điều phối xe cơ giới và xuất bản in báo cáo hành chính khổ **A4**. |
+| **Kỹ thuật viên thực địa (`STAFF`)** | - Web Responsive / Mobile (`StaffWorkstationView.tsx`, `WorkOrderCenterView.tsx`)<br>- PWA (`manifest.json`, `sw.js`) | Chuyển sang **Bottom Navigation Bar** trên màn hình `< 1024px` với nút **Quét QR** ở trung tâm; hỗ trợ Radar GPS, duy tu hàng loạt theo tuyến và ghi chú giọng nói. |
+| **Người dân (`CITIZEN`)** | - Web Mobile-first (`localhost:5001/citizen`)<br>- Web SPA (`HomeLandingView.tsx`, `MapView.tsx`, `CitizenPortalView.tsx`) | Ưu tiên màn hình dọc (`max-w-md` trên `/citizen` và thanh điều hướng 5 nút bám đáy trên mobile SPA), quét QR mở hồ sơ cây & báo cáo sự cố **không cần đăng nhập** kèm vé cứu hộ **SLA 60 phút**. |
+| **Kiểm toán viên (`VERIFIER`)** | - Cổng Kiểm toán độc lập (`localhost:5001/verifier`)<br>- Tab `KIỂM TOÁN` trên Web SPA | Bố cục 2 khối rõ ràng: công cụ đối soát mã băm A19 và sổ cái On-chain A18 dùng font đơn cách (`JetBrains Mono`) để đối chiếu từng ký tự `SHA-256` và `TxHash`. |
+
+![Giao diện Mobile Responsive Web SPA với Bottom Nav Bar](./screens/spa_mobile_citizen.png)
+*Hình: `spa_mobile_citizen.png` — Giao diện Web SPA trên màn hình di động (390×844) với thanh điều hướng bám đáy 5 nút (nút Quét QR ở trung tâm).*
 
 ---
 
-## 2. Sơ đồ luồng chuyển màn hình (Screen Flow Diagrams)
+## 6.2. Sơ đồ luồng chuyển màn hình (Screen Flow Diagrams)
 
-### 2.1. Sơ đồ điều hướng tổng thể theo phân quyền vai trò
+### 6.2.1. Sơ đồ điều hướng tổng thể theo phân quyền vai trò
 
-Sơ đồ dưới đây mô tả luồng chuyển đổi giữa các màn hình chính trên Web SPA (`localhost:3000`) và các cổng dịch vụ trực tiếp (`localhost:5001`) dựa trên cơ chế phân quyền vai trò (`CITIZEN`, `STAFF`, `ADMIN`):
+![Sơ đồ luồng chuyển màn hình tổng thể UrbanTree](./screens/diagram_screen_flow.png)
+*Hình: `diagram_screen_flow.png` — Sơ đồ luồng chuyển đổi giữa các cổng :5001 và toàn bộ phân hệ, modal, drawer trên Web SPA :3000 theo vai trò `CITIZEN`, `STAFF`, `ADMIN`.*
 
-```mermaid
-flowchart TD
-    Start(["Truy cập UrbanTree"]) --> Gate{"Điểm truy cập"}
-    Gate -->|"Quét QR / Mobile :5001"| P_Citizen["Cổng Người dân (/citizen - P01/P02)"]
-    Gate -->|"Điều phối nhanh :5001"| P_Admin["Cổng Điều phối (/admin - A14)"]
-    Gate -->|"Kiểm toán độc lập :5001"| P_Verifier["Cổng Kiểm toán (/verifier - A18/A19)"]
-    Gate -->|"Web SPA :3000"| Home["Trang chủ Công cộng (HomeLandingView)"]
+### 6.2.2. Sơ đồ tuần tự nghiệp vụ khép kín Người dân – Quản trị – Blockchain – Kiểm toán viên
 
-    P_Citizen -->|"Gửi báo cáo P02"| Ticket["Modal Vé Cứu Hộ SLA 60p (P03)"]
-    Ticket -->|"Xem tiến độ"| P_Admin
-    P_Citizen -->|"Đối soát toàn vẹn"| P_Verifier
-    P_Admin -->|"Nghiệm thu On-chain"| ModalOnChain["Modal TxHash & Block"]
-    ModalOnChain -->|"Sang đối soát"| P_Verifier
-
-    Home -->|"Khám phá bản đồ"| Map["Bản đồ Số GIS (MapView)"]
-    Home -->|"Phản ánh không cần ĐN"| Incidents["Sự cố & Tra cứu (IncidentsView)"]
-    Home -->|"Quét mã QR"| QR["Modal Quét QR (QRScannerModal)"]
-    Home -->|"Đăng nhập / Đổi vai trò"| Auth["LoginModal / Header Role Switcher"]
-
-    Auth -->|"CITIZEN"| CitizenPortal["Hồ sơ Công dân Xanh (CitizenPortalView)"]
-    Auth -->|"STAFF"| StaffWS["Bàn làm việc Thực địa (StaffWorkstationView)"]
-    Auth -->|"ADMIN"| Dashboard["Dashboard Thống kê (DashboardView)"]
-
-    StaffWS --> WorkOrders["Lệnh công tác (WorkOrderCenterView)"]
-    StaffWS --> Map
-    StaffWS --> Incidents
-
-    Dashboard -->|"Drill-down / Menu"| Trees["Danh mục Cây xanh (TreeListView)"]
-    Dashboard -->|"Thêm / Sửa cây"| TreeForm["Modal Hồ sơ Cây (TreeFormModal)"]
-    Dashboard -->|"Nhân sự & Phân quyền"| StaffModal["Modal Nhân sự (StaffManagementModal)"]
-    Dashboard --> WorkOrders
-    Dashboard --> Incidents
-    Dashboard -->|"Kiểm toán On-chain"| VerifySPA["Sổ cái & Xác minh (BlockchainVerifyView)"]
-    Trees -->|"Mở chi tiết"| TreeDetail["Drawer Chi tiết Cây (TreeDetailModal)"]
-    Trees -->|"Chuyển chế độ"| Map
-```
-
-### 2.2. Sơ đồ luồng nghiệp vụ khép kín: Phản ánh – Điều phối – Nghiệm thu – Kiểm toán
-
-```mermaid
-sequenceDiagram
-    actor Dan as Người dân (/citizen)
-    actor Admin as Ban Quản trị (/admin)
-    participant API as Backend API & SQLite
-    participant SC as Smart Contract (EVM)
-    actor Audit as Kiểm toán viên (/verifier)
-
-    Dan->>API: 1. Quét QR xem cây (GET /api/trees/:code)
-    API-->>Dan: Trả hồ sơ P01 + Mã băm SHA-256
-    Dan->>API: 2. Gửi phản ánh sự cố (POST /api/incidents)
-    API-->>Dan: Cấp vé #INC-ID + Đếm ngược SLA 60 phút (P03)
-    Admin->>API: 3. Xem danh sách sự cố A14 & bấm "Điều phối xe"
-    API-->>Admin: Cập nhật trạng thái "Đang xử lý"
-    Admin->>SC: 4. Bấm "Nghiệm thu On-chain" (POST /api/blockchain/anchor)
-    SC-->>Admin: Trả về TxHash & BlockNumber (Modal A15)
-    Audit->>SC: 5. Nhập Record ID / Bấm "Kiểm toán" (GET /api/blockchain/verify/:id)
-    SC-->>Audit: Đối chiếu SHA-256 -> VERIFIED VALID / HASH MISMATCH
-```
+![Sơ đồ tuần tự nghiệp vụ khép kín UrbanTree](./screens/diagram_sequence_flow.png)
+*Hình: `diagram_sequence_flow.png` — Luồng tương tác tuần tự từ lúc Người dân quét QR (`/citizen`), Ban Quản trị điều phối xe & nghiệm thu On-chain (`/admin`), đến Kiểm toán viên đối soát bất biến (`/verifier`).*
 
 ---
 
-## 3. Mô tả chi tiết từng màn hình UI chính
-
-### 3.1. Màn hình dành cho Người dân (`Citizen` – `localhost:5001/citizen` & phân hệ `CITIZEN`)
-
-Màn hình Người dân được vận hành đồng bộ giữa **Cổng tra cứu nhanh QR (`http://localhost:5001/citizen`)** phục vụ thao tác tức thì tại gốc cây trên điện thoại, và **Phân hệ Công dân trên Web SPA** (`HomeLandingView`, `MapView`, `IncidentsView`, `CitizenPortalView`) phục vụ khám phá bản đồ, xem tin tức/thông tin sinh thái và theo dõi phản ánh.
-
-#### Bảng thông số màn hình Người dân
+## 6.3. Nhóm màn hình dành cho Người dân (`Citizen` – `localhost:5001/citizen` & phân hệ `CITIZEN`)
 
 | Thuộc tính | Chi tiết |
 | :--- | :--- |
-| **Tên màn hình** | 1. Cổng Hồ Sơ Cây Xanh Công Cộng (`localhost:5001/citizen` – `citizen.html`)<br>2. Trang Chủ Công Cộng, Bản Đồ Số GIS, Phản Ánh Sự Cố & Hồ Sơ Công Dân (`HomeLandingView.tsx`, `MapView.tsx`, `IncidentsView.tsx`, `CitizenPortalView.tsx`) |
-| **Mục đích** | Cho phép người dân tra cứu thông tin minh bạch của từng cây xanh qua mã QR hoặc bản đồ số GIS, xem tin tức/hướng dẫn bảo vệ cây xanh đô thị, gửi phản ánh sự cố khẩn cấp không cần đăng nhập và theo dõi tiến độ cứu hộ. |
-| **Đối tượng sử dụng** | Người dân, khách vãng lai, cộng tác viên xanh (vai trò `CITIZEN`). |
+| **Tên màn hình** | 1. Cổng Hồ Sơ Cây Xanh Công Cộng & Vé Cứu Hộ (`localhost:5001/citizen`: `portal_citizen.png`, `portal_citizen_ticket.png`)<br>2. Trang Chủ Công Cộng (`HomeLandingView.tsx`: `spa_home_citizen.png`), Modal Quét QR (`QRScannerModal.tsx`: `spa_qr_scanner_modal.png`), Modal Lý Lịch Cây Công Cộng (`PublicTreeModal.tsx`: `spa_public_tree_modal.png`)<br>3. Cổng Phản Ánh & Tra Cứu (`IncidentsView.tsx`: `spa_incidents_citizen_report.png`, `spa_incidents_citizen_lookup.png`)<br>4. Hồ Sơ Công Dân Xanh (`CitizenPortalView.tsx`: `spa_citizen_portal.png`) |
+| **Mục đích** | Tra cứu thông tin sinh thái & mã băm Blockchain của cây xanh qua QR/bản đồ; gửi phản ánh sự cố không cần đăng nhập; nhận vé cứu hộ SLA 60 phút; theo dõi tiến độ xử lý và tích điểm Eco-Karma. |
+| **Đối tượng sử dụng** | Người dân, khách vãng lai, cộng tác viên xanh (`CITIZEN`). |
 
-#### Ảnh chụp giao diện thực tế (Người dân)
+### 6.3.1. Cổng Phản ánh nhanh qua QR (`localhost:5001/citizen`)
 
-![Giao diện Cổng Hồ Sơ Cây Xanh Công Cộng trên Mobile](./screens/portal_citizen.png)
-*Hình 3.1a: `portal_citizen.png` — Giao diện Mobile-first cổng Người dân (`localhost:5001/citizen`) hiển thị thẻ hồ sơ cây `TREE-001`, mã băm bảo chứng On-chain và form phản ánh sự cố.*
+- **Hồ sơ cây công cộng P01 & Form sự cố P02 (`citizen.html`):** Nạp động dữ liệu cây (`TREE-001`..`TREE-003`), hiển thị khối **Bảo Chứng Smart Contract (`ON-CHAIN`)** kèm chuỗi SHA-256 và form báo sự cố gồm Họ tên, SĐT, Mức độ khẩn cấp (*Trung bình / Cao / Khẩn cấp*), Mô tả hiện trạng.
+- **Modal Vé tiếp nhận cứu hộ P03 (`#ticket-modal`):** Thiết kế dạng *Boarding Pass* hai vết khuyết, hiển thị mã vé (`#INC-3`), đồng hồ đếm ngược **SLA 60 phút** (`00:59:59`), mã cây, người báo, mã vạch định danh và nút **`Xem Admin`**.
 
-![Giao diện Trang Chủ Công Cộng Web SPA](./screens/spa_home_citizen.png)
-*Hình 3.1b: `spa_home_citizen.png` — Giao diện Trang chủ Công cộng (`HomeLandingView.tsx`) trên Web SPA với cụm nút khám phá bản đồ, báo sự cố nhanh, Radar GPS 3D và quy trình hướng dẫn.*
+![Cổng Người dân Mobile-first localhost:5001/citizen](./screens/portal_citizen.png)
+*Hình: `portal_citizen.png` — Giao diện cổng Người dân (`localhost:5001/citizen`) với thẻ hồ sơ cây `TREE-001`, bảo chứng Smart Contract và form P02.*
 
-![Giao diện Hồ Sơ Công Dân Xanh](./screens/spa_citizen_portal.png)
-*Hình 3.1c: `spa_citizen_portal.png` — Giao diện Hồ sơ Công dân Xanh (`CitizenPortalView.tsx`) hiển thị thẻ Smart Eco-Pass, điểm Eco-Karma, danh sách phản ánh đã gửi và huy hiệu cộng đồng.*
+![Modal Vé Tiếp Nhận Cứu Hộ Đô Thị P03](./screens/portal_citizen_ticket.png)
+*Hình: `portal_citizen_ticket.png` — Modal Vé Tiếp Nhận Cứu Hộ Đô Thị (`#INC-3`) hiển thị đồng hồ đếm ngược SLA 60 phút sau khi người dân gửi báo cáo.*
 
-#### Các thành phần UI chính
+### 6.3.2. Trang chủ Công cộng Web SPA, Quét mã QR & Hồ sơ Cây Công khai
 
-- **1. Giao diện Cổng QR nhanh (`localhost:5001/citizen` — `citizen.html`):**
-  - **Header cố định:** Logo cây xanh, tiêu đề *"Hồ Sơ Cây Xanh Đô Thị"*, trạng thái *"Định danh QR • Blockchain EVM"* và nút liên kết nhanh **`Cổng Xác Minh`** (`/verifier`).
-  - **Thẻ Hồ sơ cây xanh (`#tree-card` - P01):** Hiển thị mã cây (`#tree-code`, ví dụ `TREE-001`), tên loài (`#tree-species`), huy hiệu sức khỏe (`#tree-status`), vị trí (`#tree-location`), lưới 2 cột thông số sinh thái (Năm trồng, Lượng hấp thụ CO₂ `~22 kg/năm`, Tọa độ GPS) và khối **Bảo Chứng Smart Contract** nền tối hiển thị badge `ON-CHAIN` cùng chuỗi băm `SHA-256` (`#tree-hash`).
-  - **Cụm nút chuyển nhanh cây mẫu (`.tree-btn`):** 3 nút **`Cây 001`**, **`Cây 002`**, **`Cây 003`** để kiểm thử nhanh việc nạp dữ liệu động từ API `/api/trees/:code`.
-  - **Form Phản ánh sự cố (`#incident-form` - P02):**
-    - Input `Họ tên người phản ánh` (`#inc-name`), Input `Số điện thoại tiếp nhận cứu hộ` (`#inc-phone`).
-    - Select `Mức độ nguy hiểm / khẩn cấp` (`#inc-severity`): *Trung bình*, *Cao*, *Khẩn cấp*.
-    - Textarea `Mô tả hiện trạng thực tế` (`#inc-desc`).
-    - Button gửi **`Gửi Báo Cáo Cứu Hộ Ngay`** (`#btn-submit-inc`).
-  - **Modal Vé Tiếp Nhận Cứu Hộ (`#ticket-modal` - P03):** Thiết kế dạng *Boarding Pass* có vết khuyết 2 bên, hiển thị mã vé (`#INC-...`), đồng hồ đếm ngược **SLA 60 phút** (`#countdown-timer`), mã cây, thời gian, thông tin người báo, dải mã vạch mô phỏng và 2 nút **`Đóng`** / **`Xem Admin`** (`/admin`).
+- **Trang chủ (`HomeLandingView.tsx`):** Gồm Hero định vị cổng thông tin TP. Cần Thơ với 3 nút tác vụ (`Khám Phá Bản Đồ`, `Phản Ánh Sự Cố Cây`, `Quét Mã QR`), khối minh họa 3D Radar GPS trực tiếp, hướng dẫn báo cáo không cần đăng nhập, quy trình xử lý SOP 4 bước, mục Hỏi đáp thường gặp (FAQ) và bảng **Sổ cái minh chứng Blockchain A19 mới nhất**.
+- **Modal Quét mã QR (`QRScannerModal.tsx`):** Hỗ trợ camera quét trực tiếp, tải ảnh QR, nhập nhanh mã công khai (`TREE-001`) hoặc chọn nhanh các cây mẫu thử nghiệm.
+- **Modal Lý lịch Cây Công cộng (`PublicTreeModal.tsx`):** Hiển thị khi người dân quét QR mã cây (`#tree-TREE-001`), gồm 2 tab *Thông tin sinh thái* và *Biển số nhôm vật lý*, thông số đường kính/chiều cao/năm trồng, trạng thái **`VERIFIED`** trên Blockchain và nút đỏ **`Báo cáo sự cố hoặc hư hại về cây này`**.
 
-- **2. Giao diện Bản đồ tìm kiếm cây xanh (`MapView.tsx` trên Web SPA):**
-  - **Thanh công cụ & Bộ lọc GIS 3 hàng:**
-    - Nút **`Vị trí của tôi`** (định vị GPS thiết bị) và **Ô tìm kiếm nhanh** (`Tìm số nhà, vị trí...`).
-    - Bộ lọc phân tầng dạng pill: Dropdown `Tỉnh / Thành phố`, `Quận / Khu vực`, `Tất cả tuyến`, `Địa điểm nổi tiếng` (tự động bay bản đồ tới landmark được chọn).
-    - Các checkbox bật/tắt lớp dữ liệu GIS (cây xanh, sự cố, vùng bảo vệ rễ RPZ).
-  - **Khung Bản đồ tương tác Leaflet:** Hiển thị các điểm đánh dấu (marker) cây xanh phân màu theo sức khỏe; khi chọn một cây sẽ mở bảng thông tin chi tiết bên cạnh kèm nút mở hồ sơ công khai hoặc báo cáo sự cố.
+![Trang chủ Công cộng Web SPA](./screens/spa_home_citizen.png)
+*Hình: `spa_home_citizen.png` — Toàn cảnh Trang chủ Công cộng (`HomeLandingView.tsx`) trên Web SPA với Radar GPS trực tiếp, quy trình SOP, FAQ và sổ cái Blockchain công khai.*
 
-- **3. Giao diện Trang chủ, Tin tức/Thông tin vận hành & Phản ánh (`HomeLandingView.tsx`, `IncidentsView.tsx`, `CitizenPortalView.tsx`):**
-  - **Trang chủ (`HomeLandingView.tsx`):** Khối Hero với nút **`Khám Phá Bản Đồ`**, **`Phản Ánh Sự Cố Cây`**, **`Quét Mã QR`**; khối Radar GPS trực tiếp 3D (`PerspectiveTiltShowcase` + `TreeGrowthShowcase`); khối thông tin đơn vị vận hành, **Đường dây nóng 24/7 (`0292.3838.114`)**, trụ sở điều hành, 3 thẻ định hướng sinh thái, quy trình 4 bước hoạt động của hệ thống và mục Hỏi đáp / Tin tức hướng dẫn (FAQ). Ngoài ra, **Trung tâm Thông báo (`NotificationsView.tsx`)** hiển thị các bản tin cảnh báo mùa mưa bão và cập nhật tiến độ xử lý.
-  - **Phân hệ Phản ánh & Tra cứu (`IncidentsView.tsx`):** Chia 2 sub-tab cho người dân: **`Gửi Phản ánh Sự cố`** (chọn nhanh cây qua mã/tên, nhập mô tả, vị trí, mức độ, họ tên, SĐT) và **`Tra cứu tiến độ`** (nhập mã vé `INC-XXXXX` để kiểm tra trạng thái xử lý và xác nhận hài lòng).
-  - **Hồ sơ Công dân Xanh (`CitizenPortalView.tsx`):** Thẻ Smart Eco-Pass, chỉ số Eco-Karma, danh sách phản ánh đã gửi (tìm theo `INC-`, tên đường) và bảng thành tích các huy hiệu cộng đồng (*Mầm Xanh Tiên Phong*, *Vệ Binh Rừng Phố*, *Đại Sứ Môi Trường Tây Đô*, *Bàn Tay Xanh Nghĩa Tình*, *Mắt Thần Mùa Mưa Bão*).
+![Modal Quét Mã QR Cây Xanh](./screens/spa_qr_scanner_modal.png)
+*Hình: `spa_qr_scanner_modal.png` — Modal Quét mã QR thân cây (`QRScannerModal.tsx`) hỗ trợ camera, tải ảnh QR, nhập mã công khai và chọn nhanh cây mẫu.*
 
-#### Quy trình tương tác của Người dân
+![Modal Lý lịch Cây Xanh Công cộng khi quét QR](./screens/spa_public_tree_modal.png)
+*Hình: `spa_public_tree_modal.png` — Giao diện hồ sơ cây công cộng (`PublicTreeModal.tsx`) sau khi quét mã `#tree-TREE-001` kèm trạng thái bảo chứng Blockchain `VERIFIED`.*
 
-1. **Tra cứu cây & gửi phản ánh tại chỗ (qua QR):** Người dân quét mã QR gắn trên thân cây (hoặc truy cập `localhost:5001/citizen`) $\rightarrow$ Hệ thống tải hồ sơ cây từ `/api/trees/:code` và hiển thị mã băm bảo chứng On-chain $\rightarrow$ Người dân điền form sự cố (họ tên, SĐT, mức độ, mô tả) và bấm **`Gửi Báo Cáo Cứu Hộ Ngay`** $\rightarrow$ Hệ thống gọi `POST /api/incidents`, sinh mã vé `#INC-...` và bật Modal Vé cứu hộ kèm đồng hồ đếm ngược 60 phút.
-2. **Tìm kiếm cây trên bản đồ & xem tin tức:** Tại Web SPA, người dân vào tab **`TRANG CHỦ`** để xem thông tin hệ sinh thái, tin cảnh báo mùa bão (`NotificationsView`) và hotline; chuyển sang **`BẢN ĐỒ SỐ`** để chọn Quận/Tuyến phố hoặc gõ số nhà tìm cây; bấm vào cây trên bản đồ để xem lý lịch công khai (`PublicTreeModal`) hoặc chuyển thẳng sang form báo sự cố.
-3. **Tra cứu lại phản ánh:** Người dân vào tab **`PHẢN ÁNH SỰ CỐ` $\rightarrow$ `Tra cứu tiến độ`**, nhập mã `INC-XXXXX` để theo dõi trạng thái xử lý từ Ban Quản trị.
+### 6.3.3. Phản ánh – Tra cứu Sự cố & Hồ sơ Công dân Xanh
+
+- **Gửi Phản ánh & Tra cứu mã vé (`IncidentsView.tsx`):** Sub-tab *Cổng Phản ánh Người dân* cho phép chọn cây, nhập mức độ khẩn cấp, ảnh chụp hiện trường, thông tin liên hệ không cần đăng nhập; Sub-tab *Tra cứu theo Mã* cho phép nhập mã `INC-XXXXX` để kiểm tra tiến trình xử lý.
+- **Hồ sơ Công dân Xanh (`CitizenPortalView.tsx`):** Thẻ **Smart Eco-Pass** cá nhân (`CT-ECO-2026-NGUO`), thống kê Điểm Eco-Karma, số phản ánh đã gửi, số cây bảo trợ, lượng $\text{CO}_2$ giảm thiểu và 4 tab (*Lịch sử phản ánh*, *Cây đang theo dõi*, *Huy hiệu & Đổi quà*, *Minh bạch Blockchain*).
+
+![Cổng Phản ánh Sự cố Người dân trên Web SPA](./screens/spa_incidents_citizen_report.png)
+*Hình: `spa_incidents_citizen_report.png` — Form Gửi Phản ánh Sự cố Cây xanh không cần đăng nhập (`IncidentsView.tsx` — chế độ Công dân).*
+
+![Tra cứu Tiến trình Xử lý Sự cố theo Mã](./screens/spa_incidents_citizen_lookup.png)
+*Hình: `spa_incidents_citizen_lookup.png` — Giao diện Tra cứu Tiến trình Xử lý Sự cố theo Mã (`INC-XXXXX`) dành cho Người dân.*
+
+![Hồ sơ Công dân Xanh và Thẻ Smart Eco-Pass](./screens/spa_citizen_portal.png)
+*Hình: `spa_citizen_portal.png` — Giao diện Hồ sơ Công dân Xanh (`CitizenPortalView.tsx`) với thẻ Smart Eco-Pass, chỉ số Eco-Karma và lịch sử phản ánh.*
 
 ---
 
-### 3.2. Màn hình dành cho Ban Quản trị (`Admin` – `localhost:5001/admin` & phân hệ `ADMIN`)
-
-Màn hình Ban Quản trị kết hợp giữa **Trung tâm Điều phối Sự cố & Cứu hộ nhanh (`http://localhost:5001/admin`)** và **Hệ thống Quản trị Tổng thể trên Web SPA** (`DashboardView`, `TreeListView`, `TreeFormModal`, `StaffManagementModal`, `IncidentsView`, `WorkOrderCenterView`, `MapView`).
-
-#### Bảng thông số màn hình Ban Quản trị
+## 6.4. Nhóm màn hình dành cho Ban Quản trị (`Admin` – `localhost:5001/admin` & phân hệ `ADMIN`)
 
 | Thuộc tính | Chi tiết |
 | :--- | :--- |
-| **Tên màn hình** | 1. Trung Tâm Điều Phối Sự Cố & Cứu Hộ A14/A15 (`localhost:5001/admin` – `admin.html`)<br>2. Dashboard Thống Kê Vĩ Mô (`DashboardView.tsx`)<br>3. Quản Lý Danh Mục Cây Xanh & Bản Đồ GIS (`TreeListView.tsx`, `TreeFormModal.tsx`, `TreeDetailModal.tsx`, `MapView.tsx`)<br>4. Quản Lý Nhân Sự & Phân Quyền (`StaffManagementModal.tsx`)<br>5. Xử Lý Phản Ánh & Lệnh Công Tác (`IncidentsView.tsx`, `WorkOrderCenterView.tsx`, `StaffWorkstationView.tsx`) |
-| **Mục đích** | Cung cấp công cụ giám sát toàn diện số lượng và sức khỏe cây xanh đô thị, thực hiện nghiệp vụ CRUD danh mục cây, quản trị đội ngũ nhân sự/KTV theo địa bàn và tiếp nhận – điều phối – nghiệm thu On-chain các phản ánh từ người dân. |
-| **Đối tượng sử dụng** | Ban Quản trị / Lãnh đạo Sở Xây Dựng / Điều phối viên trung tâm (vai trò `ADMIN`; một số thao tác hiện trường được phân quyền cho `STAFF`). |
+| **Tên màn hình** | 1. Cổng Điều Phối & Nghiệm Thu On-chain (`localhost:5001/admin`: `portal_admin.png`, `portal_admin_onchain_modal.png`)<br>2. Dashboard Vĩ mô (`DashboardView.tsx`: `spa_admin_dashboard.png`), Bản in A4 (`spa_admin_report_a4.png`) & Quản lý Nhân sự (`StaffManagementModal.tsx`: `spa_staff_management.png`)<br>3. Danh mục Cây xanh (`TreeListView.tsx`: `spa_admin_trees.png`, `spa_trees_corridor.png`), Form Cây (`TreeFormModal.tsx`: `spa_tree_form_modal.png`), Drawer Chi tiết (`TreeDetailModal.tsx`: `spa_tree_detail.png`, `spa_tree_alloy_tag.png`, `spa_tree_blockchain_tab.png`), Modal Biển số & QR (`TreeQrModal.tsx`: `spa_tree_qr_modal.png`, `spa_tree_decal_tab.png`)<br>4. Bản đồ Số GIS (`MapView.tsx`: `spa_map_gis.png`), Điều hành Xe & Lệnh công tác (`WorkOrderCenterView.tsx`: `spa_work_orders.png`, `spa_work_orders_queue.png`, `spa_corridor_work_order_modal.png`) và Xử lý Sự cố (`IncidentsView.tsx`: `spa_incidents.png`) |
+| **Mục đích** | Giám sát chỉ số sinh thái, thêm/sửa/giải tỏa danh mục cây chuẩn tuyến phố, quản trị nhân sự & 5 quyền RBAC, điều phối xe cơ giới hiện trường và nghiệm thu sự cố On-chain. |
+| **Đối tượng sử dụng** | Ban Quản trị, Lãnh đạo Sở Xây Dựng, Điều phối viên trung tâm (`ADMIN`). |
 
-#### Ảnh chụp giao diện thực tế (Ban Quản trị & Kỹ thuật viên)
+### 6.4.1. Cổng Điều phối Sự cố & Nghiệm thu On-chain (`localhost:5001/admin`)
 
-![Giao diện Trung Tâm Điều Phối Cây Xanh cổng Admin 5001](./screens/portal_admin.png)
-*Hình 3.2a: `portal_admin.png` — Giao diện cổng Điều phối Sự cố & Cứu hộ (`localhost:5001/admin`) với 4 thẻ thống kê và bảng danh sách sự cố A14.*
+![Cổng Điều phối Sự cố Admin localhost:5001/admin](./screens/portal_admin.png)
+*Hình: `portal_admin.png` — Giao diện Cổng Điều phối Sự cố (`localhost:5001/admin`) gồm 4 thẻ thống kê và bảng danh sách sự cố A14.*
 
-![Giao diện Dashboard Thống Kê Admin trên Web SPA](./screens/spa_admin_dashboard.png)
-*Hình 3.2b: `spa_admin_dashboard.png` — Giao diện Dashboard Vĩ mô (`DashboardView.tsx`) với banner `GlowingSprout`, 5 thẻ KPI drill-down, biểu đồ `HealthStatusCard` và danh sách sự cố gần nhất.*
+![Modal Nghiệm thu và Bảo chứng Blockchain On-chain](./screens/portal_admin_onchain_modal.png)
+*Hình: `portal_admin_onchain_modal.png` — Modal Nghiệm thu & Bảo chứng Blockchain (`#modal-onchain`) hiển thị 4 bước chuẩn hóa Canonical JSON, SHA-256, ký số ví Quản trị viên và Transaction Hash.*
 
-![Giao diện Quản Lý Danh Mục Cây Xanh](./screens/spa_admin_trees.png)
-*Hình 3.2c: `spa_admin_trees.png` — Giao diện Quản lý Danh mục Cây xanh (`TreeListView.tsx`) với bộ lọc đa cấp, nút `Radar GPS Cây Gần Nhất`, chuyển chế độ hiển thị và nút `+ Thêm cây`.*
+### 6.4.2. Dashboard Vĩ mô, Báo cáo Hành chính A4 & Quản trị Nhân sự
 
-![Giao diện Bản Đồ Số GIS Leaflet](./screens/spa_map_gis.png)
-*Hình 3.2d: `spa_map_gis.png` — Giao diện Bản đồ Số Cây Xanh & Không Gian GIS (`MapView.tsx`) với bộ lọc Tỉnh/Quận/Tuyến phố, lớp hiển thị cây xanh/sự cố/vùng rễ RPZ và nút `Ghim thêm cây`.*
+![Dashboard Vĩ mô Quản trị Admin](./screens/spa_admin_dashboard.png)
+*Hình: `spa_admin_dashboard.png` — Giao diện Dashboard Vĩ mô (`DashboardView.tsx`) với 5 thẻ KPI drill-down, biểu đồ sức khỏe, sự cố mới nhất và các khối phân tích môi trường.*
 
-![Giao diện Quản Lý Nhân Sự và Phân Quyền](./screens/spa_staff_management.png)
-*Hình 3.2e: `spa_staff_management.png` — Modal Quản lý Nhân sự & Phân quyền KTV (`StaffManagementModal.tsx`) hiển thị KPI ca trực, bộ lọc tổ đội, danh sách tài khoản và nút `+ Thêm Nhân Viên Mới`.*
+![Modal Bản in Báo cáo Hành chính A4](./screens/spa_admin_report_a4.png)
+*Hình: `spa_admin_report_a4.png` — Modal Bản in Báo cáo Hành chính khổ A4 trình Sở Xây Dựng TP. Cần Thơ tổng hợp phân loại cây, SLA sự cố và ước tính giá trị môi trường.*
 
-![Giao diện Xử Lý Sự Cố và Phản Ánh](./screens/spa_incidents.png)
-*Hình 3.2f: `spa_incidents.png` — Giao diện Quản lý Tiếp nhận & Điều phối Sự cố (`IncidentsView.tsx`) hiển thị danh sách ticket cảnh báo SLA và khu vực điều phối Kỹ thuật viên.*
+![Modal Quản lý Nhân sự và Phân quyền KTV](./screens/spa_staff_management.png)
+*Hình: `spa_staff_management.png` — Modal Quản lý Nhân sự & Phân quyền Kỹ thuật viên (`StaffManagementModal.tsx`) hỗ trợ lọc theo địa bàn, tổ đội và điều chỉnh bộ 5 quyền nghiệp vụ.*
 
-![Giao diện Bàn Làm Việc Thực Địa Kỹ Thuật Viên](./screens/spa_staff_workstation.png)
-*Hình 3.2g: `spa_staff_workstation.png` — Giao diện Bàn làm việc thực địa dành cho Kỹ thuật viên (`StaffWorkstationView.tsx`) khi đăng nhập bằng vai trò `STAFF`.*
+### 6.4.3. Quản lý Danh mục Cây xanh, Tuyến phố, Biển số nhôm & Hồ sơ Chi tiết
 
-#### Các thành phần UI chính
+- **Danh mục Cây xanh (`TreeListView.tsx`):** Hỗ trợ chế độ **Lưới thẻ** (`spa_admin_trees.png`), chế độ **Tuyến Phố** gom cụm theo trục đường kèm nút xuất **`Bảng Kê Tuyến (A4)`** (`spa_trees_corridor.png`), bộ lọc kỹ thuật lâm sinh (chiều cao, đường kính, kỳ cắt tỉa, rủi ro **ISA TRAQ**, độ rỗng thân **Arbotom**).
+- **Modal Thêm cây mới & Khớp GPS thực địa (`TreeFormModal.tsx`):** Hỗ trợ thêm đơn lẻ kèm nút Radar GPS tự sinh mã tiếp theo (`HB-06`), phân cấp tự động cây đô thị theo Thông tư 20/2020/TT-BXD và nhập hàng loạt từ Excel.
+- **Drawer Chi tiết Cây (`TreeDetailModal.tsx`):** Gồm 5 tab chức năng chuyên sâu: *Thông tin thực địa* (hiển thị ma trận ISA TRAQ, độ nghiêng, Arbotom, vùng rễ RPZ BS 5837), *Biển số nhôm* (`DigitalAlloyTag`), *Nhật ký chăm sóc*, *Sự cố*, và *Xác minh Blockchain* (tích hợp **Tamper Simulation** sửa trộm DB để kiểm thử).
+- **Modal Định danh Biển số & Mã QR (`TreeQrModal.tsx`):** Cho phép chuyển đổi giữa 2 mẫu vật lý: *Biển Nhôm Đóng Thân Cây* và *Thẻ In Giấy / Decal QR*, hỗ trợ in ấn và tải ảnh PNG.
 
-- **1. Giao diện Trung tâm Điều phối nhanh (`localhost:5001/admin` — `admin.html`):**
-  - **Navbar Header:** Tiêu đề *"Trung Tâm Điều Phối Cây Xanh (A14)"*, badge `DISPATCH LIVE`, nút chuyển nhanh sang **`Cổng Người Dân (P01)`** (`/citizen`) và **`Cổng Đối Soát (A19)`** (`/verifier`).
-  - **4 Thẻ KPI Glassmorphism:** `Tổng số phản ánh` (`#stat-total`), `Chờ xử lý` (`#stat-pending`), `Đang điều phối` (`#stat-processing`), `Nghiệm thu On-chain` (`#stat-completed`).
-  - **Bảng `Danh Sách Sự Cố Cần Điều Phối Hiện Trường (A14)`:** Gồm 7 cột (`Mã Vé`, `Mã Cây`, `Người Báo`, `Mô Tả Hiện Trạng`, `Mức Độ`, `Trạng Thái`, `Thao Tác Admin`) kèm nút **`Làm mới danh sách`**. Tùy trạng thái dòng sự cố sẽ hiển thị nút **`Điều phối xe`**, **`Nghiệm thu On-chain`** hoặc **`Xem TxHash`**.
-  - **Modal Nghiệm thu & Bảo chứng Blockchain (`#modal-onchain`):** Trình bày tiến trình 4 bước (1. Chuẩn hóa Canonical JSON `INCIDENT_REPORT`, 2. Tính SHA-256, 3. Ký số ví Quản trị viên, 4. Xác nhận Block `#`), khung hiển thị `Transaction Hash` kèm nút sao chép và liên kết **`Sang Cổng Đối Soát (A19)`**.
+![Danh mục Cây xanh chế độ Lưới thẻ trên Web SPA](./screens/spa_admin_trees.png)
+*Hình: `spa_admin_trees.png` — Giao diện Quản lý Danh mục Cây xanh (`TreeListView.tsx`) ở chế độ Lưới thẻ với bộ lọc đa tầng kỹ thuật lâm sinh và ISA TRAQ.*
 
-- **2. Dashboard Thống kê (`DashboardView.tsx`):**
-  - **Banner Header loang màu sinh thái:** Tích hợp biểu tượng mầm cây phát sáng `GlowingSprout`, tiêu đề *"Hệ thống Giám sát & Quản lý Cây xanh"* và cụm nút thao tác nhanh: **`Thêm cây mới`**, **`Ghi chăm sóc`**, nút xuất **`Bản In Báo Cáo Sở Xây Dựng TP. Cần Thơ`**, và nút mở **`Quản lý nhân sự hiện trường`**.
-  - **Khối 5 KPI Drill-down:** `Tổng cây xanh`, `Tỷ lệ xanh tốt`, `Cây cần chăm sóc`, `Sự cố đang xử lý`, `Bản ghi Blockchain` — khi bấm vào từng thẻ sẽ điều hướng thẳng đến danh sách cây hoặc sự cố đã lọc tương ứng.
-  - **Biểu đồ `HealthStatusCard` & Danh sách Sự cố mới nhất:** Biểu đồ thanh tiến trình động tính bằng `filter`/`reduce` từ dữ liệu thực tế cho 4 nhóm (*Tốt*, *Bình thường*, *Kém*, *Nguy cấp*) kèm nút `Chi tiết` và `Xem trên bản đồ`; bên cạnh là các sự cố gần nhất với nút **`Xử lý`** nhanh.
+![Danh mục Cây xanh nhóm theo Tuyến Phố](./screens/spa_trees_corridor.png)
+*Hình: `spa_trees_corridor.png` — Giao diện Quản lý Cây xanh theo chế độ Tuyến Phố (`Corridor Grouping`) với cột mốc số nhà và nút xuất Bảng Kê Tuyến (A4).*
 
-- **3. Quản lý Danh mục Cây xanh — Thêm / Sửa / Xóa (`TreeListView.tsx`, `TreeFormModal.tsx`, `TreeDetailModal.tsx`, `MapView.tsx`):**
-  - **Thanh công cụ `TreeListView.tsx`:** Nút **`Radar GPS Cây Gần Nhất`**, bộ chuyển 3 chế độ hiển thị (**`Tuyến Phố`**, **`Lưới ô`**, **`Bảng dữ liệu`**), nút **`Thêm cây`**, ô tìm kiếm theo mã tuyến `[HB-01]`/số nhà/tên cây và bộ lọc Tỉnh/Khu vực/Tuyến phố/Sức khỏe/Lâm sinh.
-  - **Modal Thêm / Sửa Cây (`TreeFormModal.tsx`):** Có 2 tab khi thêm mới: **`Thêm Đơn Lẻ & Khớp GPS Thực Địa`** (tích hợp nút `Lấy vị trí GPS của tôi` tự gợi ý mã tiếp theo trên tuyến) và **`Nhập Hàng Loạt Từ Tuyến Phố / Excel (Bulk Import)`**. Khi chỉnh sửa (`selectedTreeForEdit`), form điền sẵn thông số cây và cập nhật lại hash khi lưu.
-  - **Drawer Chi tiết & Xóa/Giải tỏa (`TreeDetailModal.tsx` & `MapView.tsx`):** Gồm 5 tab (`Thông tin thực địa`, `Biển số nhôm`, `Nhật ký chăm sóc`, `Sự cố`, `Xác minh Blockchain`), nút chỉnh sửa, xuất mã QR (`TreeQrModal`), và thao tác **`Giải tỏa / Xóa hồ sơ cây này`** (mở modal xác nhận xóa/giải tỏa và giữ lại lịch sử chứng thực).
+![Modal Thêm Cây Mới và Radar GPS Thực Địa](./screens/spa_tree_form_modal.png)
+*Hình: `spa_tree_form_modal.png` — Modal Thêm Cây Mới & Chuẩn hóa Thực địa (`TreeFormModal.tsx`) tích hợp Radar GPS Auto-Detect và phân cấp cây Thông tư 20/2020/TT-BXD.*
 
-- **4. Quản lý Nhân sự (`StaffManagementModal.tsx`):**
-  - **Header & 4 thẻ KPI nhanh:** Số ca trực `Kỹ thuật viên`, `Đang hiện trường`, `Quản trị viên`, `Cư dân & CTV`.
-  - **2 Sub-tab:** **`Danh Sách & Điều Hành`** và **`Nhập File Excel / CSV`**, cùng nút **`+ Thêm Nhân Viên Mới`**.
-  - **Bộ lọc & Thao tác trên từng nhân sự:** Tìm theo Tên, Username, Mã KTV (`KTV-CT-012`), SĐT, Chức vụ; lọc theo vai trò/tỉnh/quận/tổ đội/trạng thái; các modal con để **Thêm/Sửa hồ sơ**, **Điều động phòng ban/tuyến nhiệm vụ** và **Cấp/Thu hồi 5 quyền nghiệp vụ chi tiết**.
+![Drawer Chi tiết Cây Xanh và Đánh giá ISA TRAQ](./screens/spa_tree_detail.png)
+*Hình: `spa_tree_detail.png` — Drawer Chi tiết Cây xanh (`TreeDetailModal.tsx`) tab Thông tin thực địa hiển thị chỉ số rủi ro ISA TRAQ quốc tế, độ nghiêng, độ rỗng thân và chuẩn rễ BS 5837.*
 
-- **5. Xử lý Phản ánh từ Người dân (`IncidentsView.tsx` tab `admin` & `WorkOrderCenterView.tsx`):**
-  - Danh sách phản ánh có ô tìm kiếm (`Tìm mã sự cố (INC-84920), mô tả, địa chỉ...`), bộ lọc trạng thái (`Mới tiếp nhận`, `Đang xử lý`, `Đã xử lý`), cảnh báo vi phạm SLA, form cập nhật hướng dẫn điều động xe thang / cắt tỉa, đính kèm mô tả nghiệm thu, và liên kết với **Trung tâm Điều hành & Lệnh công tác (`WorkOrderCenterView.tsx`)** để giao đội cơ động xử lý theo tuyến đường.
+![Tab Biển Số Nhôm Thực Tế trong Drawer Chi tiết Cây](./screens/spa_tree_alloy_tag.png)
+*Hình: `spa_tree_alloy_tag.png` — Tab Mô phỏng Biển số nhôm đóng thân cây (`DigitalAlloyTag`) trong `TreeDetailModal.tsx` đối chiếu cột mốc và tọa độ GNSS RTK.*
 
-#### Quy trình tương tác của Ban Quản trị
+![Tab Xác Minh Blockchain và Giả Lập Sửa Trộm Dữ Liệu](./screens/spa_tree_blockchain_tab.png)
+*Hình: `spa_tree_blockchain_tab.png` — Tab Xác minh Blockchain trong `TreeDetailModal.tsx` tích hợp kịch bản Diễn tập Bảo vệ Đồ án (Tamper Simulation).*
 
-1. **Giám sát & lập báo cáo:** Admin đăng nhập vào tab **`TỔNG QUAN`** (`DashboardView`) để xem tỷ lệ cây khỏe/nguy cấp, bấm vào KPI bất kỳ để truy vết danh sách cây hoặc sự cố, hoặc bấm biểu tượng tài liệu để in báo cáo A4 trình Sở Xây Dựng.
-2. **Thêm / Sửa / Xóa cây xanh:** Vào **`TÀI SẢN CÂY`** $\rightarrow$ bấm **`Thêm cây`** để nhập đơn lẻ (khớp GPS) hoặc nhập hàng loạt từ Excel $\rightarrow$ hệ thống tự băm SHA-256 và neo lên Smart Contract; chọn cây trong danh sách hoặc bản đồ để sửa thông số (`TreeFormModal`) hoặc giải tỏa/xóa (`Xác nhận Giải tỏa / Xóa Cây`).
-3. **Điều hành nhân sự:** Mở **`Quản lý Nhân sự`** từ Dropdown Profile hoặc Dashboard $\rightarrow$ thêm mới/import nhân sự, điều động tổ đội theo quận/tuyến phố và cấu hình bộ 5 quyền cho từng Kỹ thuật viên.
-4. **Tiếp nhận & nghiệm thu sự cố On-chain:** Tại `localhost:5001/admin` hoặc tab **`SỰ CỐ`**, Admin xem các ticket mới $\rightarrow$ bấm **`Điều phối xe`** (`PATCH /api/incidents/:id/status` sang *Đang xử lý*) $\rightarrow$ sau khi đội cơ động xử lý xong, bấm **`Nghiệm thu On-chain`** để cập nhật *Đã giải quyết*, gửi giao dịch `POST /api/blockchain/anchor` và nhận `TxHash` + số Block xác nhận.
+![Modal Biển Nhôm Đóng Thân Cây và Mã QR](./screens/spa_tree_qr_modal.png)
+*Hình: `spa_tree_qr_modal.png` — Modal Định danh Biển số & Mã QR (`TreeQrModal.tsx`) ở tab Biển Nhôm Đóng Thân Cây hỗ trợ in ấn và tải PNG.*
+
+![Tab Thẻ In Giấy / Decal QR trong Modal Định Danh](./screens/spa_tree_decal_tab.png)
+*Hình: `spa_tree_decal_tab.png` — Modal Định danh (`TreeQrModal.tsx`) ở tab Thẻ In Giấy / Decal QR kèm liên kết tra cứu công khai.*
+
+### 6.4.4. Bản đồ Số Không gian GIS Leaflet
+
+![Bản đồ Số Cây Xanh và Không Gian GIS Leaflet](./screens/spa_map_gis.png)
+*Hình: `spa_map_gis.png` — Giao diện Bản đồ Số Cây xanh & Không gian GIS (`MapView.tsx`) tại TP. Cần Thơ hiển thị lớp cây xanh theo sức khỏe, điểm nóng sự cố và lớp vùng bảo vệ rễ (RPZ).*
+
+### 6.4.5. Trung tâm Điều hành Xe Cơ giới & Quản lý Xử lý Sự cố SLA
+
+![Trung tâm Điều hành Xe Cơ giới và Vận hành Hiện trường](./screens/spa_work_orders.png)
+*Hình: `spa_work_orders.png` — Giao diện Trung tâm Điều hành & Vận hành Hiện trường (`WorkOrderCenterView.tsx`) hiển thị biên chế 5 tổ xe cơ giới, nút kích hoạt chiến dịch bão và Auto-Scheduler.*
+
+![Hàng Đợi Lệnh Công Tác Mùa Bão theo Tuyến](./screens/spa_work_orders_queue.png)
+*Hình: `spa_work_orders_queue.png` — Sub-tab Hàng Đợi Lệnh Công Tác trong `WorkOrderCenterView.tsx` theo dõi các lệnh cắt tỉa khẩn cấp mùa bão đã giao xe cơ giới.*
+
+![Drawer Giám sát và Nghiệm thu Lệnh Công tác Tuyến](./screens/spa_corridor_work_order_modal.png)
+*Hình: `spa_corridor_work_order_modal.png` — Drawer Bảng Nghiệm Thu Giám Sát Tuyến (`CorridorWorkOrderModal.tsx`) cho phép kiểm tra từng cây trên tuyến và phê duyệt hoàn tất 1-chạm.*
+
+![Giao diện Quản lý Tiếp nhận và Điều phối Sự cố Admin](./screens/spa_incidents.png)
+*Hình: `spa_incidents.png` — Giao diện Quản lý Tiếp nhận & Điều phối Sự cố (`IncidentsView.tsx` — chế độ Admin) hiển thị cảnh báo quá hạn SLA và biểu mẫu bàn giao Kỹ thuật viên thực địa.*
 
 ---
 
-### 3.3. Màn hình dành cho Kiểm toán viên / Kiểm tra (`Verifier` – `localhost:5001/verifier` & `BlockchainVerifyView.tsx`)
-
-Màn hình Kiểm toán viên phục vụ đối soát độc lập tính bất biến của dữ liệu giữa cơ sở dữ liệu Off-chain (SQLite / Local Store) và Smart Contract On-chain (`UrbanTreeRegistry.sol`), gồm **Cổng Kiểm toán độc lập (`http://localhost:5001/verifier`)** và **Phân hệ Kiểm toán nâng cao trên Web SPA (`BlockchainVerifyView.tsx`)**.
-
-#### Bảng thông số màn hình Kiểm toán viên / Kiểm tra
+## 6.5. Nhóm màn hình dành cho Kỹ thuật viên Thực địa (`Staff`)
 
 | Thuộc tính | Chi tiết |
 | :--- | :--- |
-| **Tên màn hình** | 1. Cổng Kiểm Toán Blockchain A18/A19 (`localhost:5001/verifier` – `verifier.html`)<br>2. Sổ Cái Hoạt Động & Xác Minh Tính Toàn Vẹn Blockchain (`BlockchainVerifyView.tsx`) |
-| **Mục đích** | Kiểm duyệt thông tin, tính lại dấu vân tay SHA-256 Canonical từ dữ liệu hiện tại, đối chiếu với chữ ký/mã băm lưu trên Smart Contract EVM để xác nhận dữ liệu cây xanh/chăm sóc/sự cố nguyên vẹn 100% (*Verified Valid*) hoặc phát hiện hành vi sửa đổi trái phép (*Hash Mismatch*). |
-| **Đối tượng sử dụng** | Kiểm toán viên nội bộ, Thanh tra Sở Xây Dựng, Giám khảo / Người kiểm tra độc lập (truy cập trực tiếp cổng `/verifier` hoặc qua vai trò `ADMIN` trên tab `KIỂM TOÁN`). |
+| **Tên màn hình** | 1. Bàn Làm Việc Thực Địa Kỹ Thuật Viên (`StaffWorkstationView.tsx`: `spa_staff_workstation.png`)<br>2. Modal Ghi nhận Nhật ký Chăm sóc Thực địa (`CareFormModal.tsx`: `spa_care_form_modal.png`)<br>3. Giao diện Bảo dưỡng Hàng loạt theo Tuyến phố (`BulkCareModal.tsx` / `StaffWorkstationView.tsx`: `spa_bulk_care_modal.png`) |
+| **Mục đích** | Hỗ trợ KTV xem ca trực, điểm danh GPS tại tuyến đường, quét QR hoặc ghi chú giọng nói ngoài hiện trường, lập nhật ký chăm sóc đơn lẻ có ảnh hiện trường hoặc ký duyệt bảo dưỡng hàng loạt cả tuyến phố lên Blockchain. |
+| **Đối tượng sử dụng** | Kỹ thuật viên hiện trường, tổ trưởng xe thang, đội cắt tỉa phòng chống thiên tai (`STAFF`). |
 
-#### Ảnh chụp giao diện thực tế (Kiểm toán viên / Kiểm tra)
+![Bàn Làm Việc Thực Địa Kỹ Thuật Viên](./screens/spa_staff_workstation.png)
+*Hình: `spa_staff_workstation.png` — Giao diện Bàn làm việc Thực địa (`StaffWorkstationView.tsx`) với thông tin ca trực GPS, 4 nút tác vụ nhanh (*Duy Tu Hàng Loạt*, *Radar GPS*, *Quét QR*, *Ghi Âm Giọng Nói*) và danh sách lệnh công tác.*
 
-![Giao diện Cổng Kiểm Toán Blockchain độc lập](./screens/portal_verifier.png)
-*Hình 3.3a: `portal_verifier.png` — Giao diện cổng Kiểm toán độc lập (`localhost:5001/verifier`) gồm khối Kiểm toán đối soát mã băm A19 và Sổ cái Blockchain Activity Explorer A18.*
+![Modal Ghi nhận Nhật ký Chăm sóc Thực địa](./screens/spa_care_form_modal.png)
+*Hình: `spa_care_form_modal.png` — Modal Ghi nhận Nhật ký Chăm sóc Thực địa (`CareFormModal.tsx`) yêu cầu chọn cây, thiết bị cơ giới, vật tư lâm sinh, ảnh thực địa bắt buộc và băm SHA-256.*
 
-![Giao diện Sổ Cái và Xác Minh Blockchain trên Web SPA](./screens/spa_blockchain_verifier.png)
-*Hình 3.3b: `spa_blockchain_verifier.png` — Giao diện Sổ cái & Xác minh Blockchain (`BlockchainVerifyView.tsx`) hiển thị tỷ lệ bao phủ neo, kết quả đối soát phát hiện sai lệch (`MISMATCH`), khối Tamper Lab và bảng A18 phân trang.*
-
-#### Các thành phần UI chính
-
-- **1. Giao diện Cổng Kiểm toán độc lập (`localhost:5001/verifier` — `verifier.html`):**
-  - **Header trạng thái Node EVM:** Hiển thị badge kết nối tới mạng Hardhat (`#network-status`: `Block #N • Smart Contract Ready` khi Node chạy hoặc `Node: Chưa kết nối` khi Node tắt) kèm nút chuyển nhanh sang **`Admin`** và **`Citizen`**.
-  - **Phân hệ A19 — Kiểm Toán Đối Soát Mã Băm (`Zero Mismatch Verifier`):**
-    - Input `Mã bản ghi (Record ID)` (`#verify-record-id`, mặc định `TREE-001`, hỗ trợ `INC-...`).
-    - Input `Mã băm hiện thời cần đối soát` (`#verify-current-hash`, có thể bỏ trống để hệ thống tự truy xuất).
-    - Button **`Thực Hiện Xác Minh On-chain`** (`#btn-run-verify`).
-    - Khối quét laser động (`#scanner-box` với `.scanner-beam`) và Khối kết quả kiểm toán (`#verify-result`):
-      - **Trạng thái Hợp lệ (Xanh lá):** `BẢN GHI NGUYÊN VẸN 100% (VERIFIED VALID)` hiển thị song song `Mã băm lưu trữ trên Blockchain`, `Mã băm đối soát gửi vào`, `Thời điểm ký gửi` và `Ví người ký`.
-      - **Trạng thái Sai lệch (Đỏ):** `CẢNH BÁO: DỮ LIỆU ĐÃ BỊ SỬA ĐỔI (HASH MISMATCH)` kèm giải thích sai lệch dấu vân tay.
-  - **Phân hệ A18 — Blockchain Activity Explorer:**
-    - Nút **`Làm mới sổ cái`** và bảng 6 cột (`Mã Bản Ghi`, `Phân Loại`, `Mã Băm SHA-256 (On-chain)`, `Thời Điểm Ghi`, `Ví Ký Số (Recorder)`, `Thao Tác`).
-    - Mỗi dòng có nút **`Kiểm toán`** để tự động điền `Record ID` + `DataHash` lên khu vực A19 và chạy đối soát ngay.
-
-- **2. Giao diện Kiểm toán nâng cao (`BlockchainVerifyView.tsx` trên Web SPA):**
-  - **Bảng điều khiển trạng thái Node & Độ phủ neo (Coverage Metrics):** Hiển thị Chain ID `31337 (Local Hardhat)`, địa chỉ Contract, Block mới nhất, nút mô phỏng ngắt/bật kết nối Node EVM, tỷ lệ % cây xanh/nhật ký chăm sóc/sự cố đã neo, cùng các nút tác vụ hàng loạt: **`Neo hàng loạt (N cây)`**, **`Neo N nhật ký chăm sóc`** và **`Kiểm toán toàn bộ (N cây)`** (xuất báo cáo tổng số đã quét, số hợp lệ và danh sách mã cây sai lệch nếu có).
-  - **Công cụ Kiểm tra Tính toàn vẹn (A19 Live Verifier):** Bộ lọc `Tất cả` / `Chưa neo` / `Đã neo`, dropdown chọn `Loại bản ghi` (`TREE_PROFILE`, `CARE_RECORD`, `INCIDENT_REPORT`, `INCIDENT_RESOLUTION`) và component tìm kiếm cây `TreeSearchSelect`, hiển thị chi tiết từng trường bị thay đổi nếu phát hiện `MISMATCH`.
-  - **Khối Tamper Lab (Giả lập kiểm thử gian lận):** Nút thao tác sửa trộm trường `healthStatus` của cây trong cơ sở dữ liệu Off-chain mà không ghi giao dịch Blockchain để kiểm toán viên kiểm chứng khả năng phát hiện `MISMATCH` của hệ thống.
-  - **Sổ cái Hoạt động Blockchain (A18):** Tích hợp ô tìm kiếm (`Tìm mã ID, TX Hash, Block...`), bộ lọc loại bản ghi và phân trang 20 bản ghi/trang để đảm bảo mượt mà khi sổ cái có hơn 4.800 bản ghi.
-
-#### Quy trình tương tác của Kiểm toán viên
-
-1. **Kiểm tra tình trạng Node & Sổ cái:** Mở `http://localhost:5001/verifier` (hoặc tab **`KIỂM TOÁN`**) $\rightarrow$ xác nhận badge hiển thị kết nối Node EVM và Block mới nhất $\rightarrow$ xem danh sách các giao dịch đã neo tại bảng A18.
-2. **Đối soát một bản ghi cụ thể:** Nhập `Mã bản ghi` (ví dụ `TREE-001`) hoặc bấm nút **`Kiểm toán`** trực tiếp trên một dòng trong bảng A18 $\rightarrow$ bấm **`Thực Hiện Xác Minh On-chain`** (hoặc **`Kiểm tra tính toàn vẹn`** trên SPA) $\rightarrow$ quan sát hiệu ứng quét laser và đọc kết quả đối chiếu giữa `storedHash` (On-chain) và `currentHash` (Off-chain).
-3. **Kiểm toán toàn bộ & lập báo cáo sai lệch (trên SPA):** Bấm **`Kiểm toán toàn bộ`** để hệ thống quét toàn bộ cây xanh trong CSDL, đối chiếu hàng loạt với Smart Contract và xuất khung báo cáo gồm 3 chỉ số (`Tổng đã quét`, `Hợp lệ`, `Sai lệch`) phục vụ xác nhận dữ liệu và báo cáo thanh tra.
+![Giao diện Bảo dưỡng Hàng loạt theo Tuyến phố](./screens/spa_bulk_care_modal.png)
+*Hình: `spa_bulk_care_modal.png` — Giao diện Chế độ Duy tu Toàn tuyến 1-Click cho phép KTV chọn tuyến phố, loại công việc và ký nhận chăm sóc đồng loạt nhiều cây.*
 
 ---
 
-### 3.4. Màn hình Đăng nhập / Phân quyền (`LoginModal.tsx`, `Header.tsx` & `permissionUtils.ts`)
-
-Màn hình Đăng nhập và cơ chế Phân quyền kiểm soát toàn bộ quyền truy cập vào các không gian làm việc và thao tác nghiệp vụ nhạy cảm trong hệ thống.
-
-#### Bảng thông số màn hình Đăng nhập / Phân quyền
+## 6.6. Nhóm màn hình dành cho Kiểm toán viên Blockchain (`Verifier`)
 
 | Thuộc tính | Chi tiết |
 | :--- | :--- |
-| **Tên màn hình** | Modal Đăng Nhập & Xác Thực Đa Vai Trò (`LoginModal.tsx`) kết hợp Bộ chuyển/Phân quyền RBAC (`Header.tsx`, `StaffManagementModal.tsx`, `permissionUtils.ts`) |
-| **Mục đích** | Xác thực danh tính người dùng theo 2 luồng tách biệt (Người dân cộng đồng và Cán bộ công vụ), hỗ trợ khôi phục mật khẩu/xác thực OTP và thực thi kiểm soát phân quyền theo vai trò (`ROLE`) kết hợp quyền chi tiết (`PermissionKey`). |
-| **Đối tượng sử dụng** | Tất cả tác nhân khi cần truy cập khu vực cá nhân hoặc khu vực quản trị/tác nghiệp (`CITIZEN`, `STAFF`, `ADMIN`). |
+| **Tên màn hình** | 1. Cổng Kiểm Toán Blockchain Độc Lập A18/A19 (`localhost:5001/verifier`: `portal_verifier.png`)<br>2. Phân hệ Sổ Cái & Xác Minh Tính Toàn Vẹn Blockchain Web SPA (`BlockchainVerifyView.tsx`: `spa_blockchain_verifier.png`) |
+| **Mục đích** | Đối chiếu dấu vân tay Canonical SHA-256 v1 tính lại từ SQLite/Off-chain với bản ghi bất biến trên Smart Contract EVM; rà soát Sổ cái hoạt động Blockchain (A18) và diễn tập phát hiện gian lận Tamper Lab. |
+| **Đối tượng sử dụng** | Kiểm toán viên, Thanh tra Sở Xây Dựng, Ban Quản trị (`VERIFIER` / `ADMIN`). |
 
-#### Ảnh chụp giao diện thực tế (Chuyển đổi vai trò & Phân quyền)
+![Cổng Kiểm toán Blockchain Độc lập localhost:5001/verifier](./screens/portal_verifier.png)
+*Hình: `portal_verifier.png` — Giao diện Cổng Kiểm toán Blockchain độc lập (`localhost:5001/verifier`) hiển thị trạng thái kết nối Node Hardhat (`Block #4 • Smart Contract Ready`), khối A19 đối soát mã băm và sổ cái A18.*
+
+![Sổ cái và Xác minh Tính Toàn vẹn Blockchain trên Web SPA](./screens/spa_blockchain_verifier.png)
+*Hình: `spa_blockchain_verifier.png` — Toàn cảnh giao diện Kiểm toán Blockchain (`BlockchainVerifyView.tsx`) gồm tỷ lệ bao phủ neo 100%, công cụ đối soát A19, khối Tamper Lab, khung Canonical JSON v1, Sổ cái A18 và Bảng đối soát 20/20 cây.*
+
+---
+
+## 6.7. Trung tâm Thông báo, Chuyển đổi Vai trò & Ma trận Phân quyền (RBAC)
+
+### 6.7.1. Trung tâm Thông báo & Cảnh báo Đa vai trò (`NotificationsView.tsx`)
+
+Trung tâm thông báo (`NotificationsView.tsx`) tổng hợp theo thời gian thực các cảnh báo sự cố `CRITICAL` / `WARNING`, tiến độ chiến dịch giông bão và hạn mức SLA, hỗ trợ lọc theo vai trò tiếp nhận, phân loại sự vụ, trạng thái đọc và mức độ khẩn cấp.
+
+![Trung tâm Thông báo và Cảnh báo Đa vai trò](./screens/spa_notifications.png)
+*Hình: `spa_notifications.png` — Giao diện Trung tâm Thông báo & Cảnh báo (`NotificationsView.tsx`) hiển thị danh sách cảnh báo sự cố khẩn cấp và bộ lọc đa tiêu chí.*
+
+### 6.7.2. Chuyển đổi Vai trò & Phân quyền Hệ thống (`Header.tsx`, `permissionUtils.ts`)
+
+Hệ thống cung cấp menu Hồ sơ & Đổi nhanh vai trò trên `Header.tsx` kết hợp cơ chế kiểm tra quyền chi tiết theo 5 khóa `PermissionKey` trong `src/utils/permissionUtils.ts` (`CARE_WRITE`, `INCIDENT_RESOLVE`, `TREE_FELL_APPROVE`, `EXPORT_REPORT`, `STAFF_MANAGE`).
 
 ![Menu chuyển đổi vai trò và phân quyền trên Header](./screens/spa_role_dropdown.png)
-*Hình 3.4: `spa_role_dropdown.png` — Menu Hồ sơ & Đổi nhanh vai trò trên `Header.tsx` hỗ trợ chuyển đổi ngữ cảnh giữa Quản trị viên (`ADMIN`), Kỹ thuật viên (`STAFF`) và Công dân (`CITIZEN`).*
-
-#### Các thành phần UI chính
-
-- **Khung Modal Đăng nhập (`LoginModal.tsx`):**
-  - **Header Modal:** Huy hiệu *"Cổng Đô Thị Thông Minh Cần Thơ"*, tiêu đề động theo trạng thái (`Tài Khoản Công Dân Sinh Thái`, `Đăng Nhập Cán Bộ Quản Trị`, `Xác Thực Mã OTP 6 Số`, `Khôi Phục Mật Khẩu`) và nút đóng (`X`).
-  - **Thanh chuyển 2 Tab đăng nhập:** **`Người Dân / Cộng Đồng`** (`citizen`) và **`Cán Bộ / Kỹ Thuật`** (`officer`).
-  - **Nội dung Tab `Người Dân / Cộng Đồng`:**
-    - Nút đăng nhập nhanh qua **Google**.
-    - Form đăng nhập/đăng ký bằng SĐT/Email kèm luồng xác thực **mã OTP 6 số** (`viewMode === 'otp_verify'`).
-    - Nút **`Vào nhanh tài khoản mẫu (Nguyễn Văn An)`** phục vụ kiểm thử trải nghiệm công dân.
-  - **Nội dung Tab `Cán Bộ / Kỹ Thuật`:**
-    - Khối **`Chọn nhanh tài khoản công vụ`** gồm 2 thẻ chọn 1-chạm: **`ADMIN` (Đặng Thế Thuận — Quản trị viên hệ thống)** và **`STAFF` (Trần Quang Lâm — Kỹ thuật viên thực địa)**.
-    - Form đăng nhập mật khẩu công vụ gồm: Input `Tên đăng nhập (Username)` (`placeholder="admin hoặc staff_lam"`), Input `Mật khẩu công vụ` (có nút ẩn/hiện mật khẩu `Eye`/`EyeOff`), liên kết **`Quên mật khẩu?`** và nút **`Xác nhận Đăng nhập Cán Bộ`**.
-- **Dropdown chuyển vai trò nhanh trên Header (`Header.tsx`):**
-  - Hiển thị tên, email và badge vai trò hiện tại (`ADMIN`, `STAFF`, `CITIZEN`), cho phép chuyển đổi nhanh vai trò trong chế độ demo hoặc truy cập **`Sổ cái Blockchain`**, **`Quản lý Nhân sự`** (`ADMIN`) và **`Khôi phục dữ liệu gốc`**.
-
-#### Ma trận phân quyền hệ thống (`src/utils/permissionUtils.ts` & `Header.tsx`)
+*Hình: `spa_role_dropdown.png` — Menu Hồ sơ & Đổi nhanh vai trò trên `Header.tsx` cho phép chuyển ngữ cảnh giữa `ADMIN`, `STAFF`, `CITIZEN` và khôi phục dữ liệu gốc.*
 
 | Vai trò (`Role`) | Không gian làm việc được phép truy cập | Bộ quyền chi tiết (`PermissionKey`) |
 | :--- | :--- | :--- |
-| **`CITIZEN`**<br>*(Người dân / Công cộng)* | `TRANG CHỦ`, `BẢN ĐỒ SỐ`, `PHẢN ÁNH SỰ CỐ`, `HỒ SƠ CỦA TÔI`, Thông báo, Quét QR công cộng, Cổng `/citizen` | Không sở hữu các quyền vận hành nội bộ; được phép xem lý lịch cây công khai, gửi phản ánh sự cố không cần đăng nhập và tra cứu ticket. |
-| **`STAFF`**<br>*(Kỹ thuật viên thực địa)* | `BÀN LÀM VIỆC`, `LỆNH CÔNG TÁC`, `BẢN ĐỒ`, `SỰ CỐ`, Thông báo, Quét QR quản trị thực địa | Mặc định có **`CARE_WRITE`** (Ghi nhật ký chăm sóc/cắt tỉa & lưu hash) và **`INCIDENT_RESOLVE`** (Tiếp nhận/nghiệm thu sự cố); các quyền nâng cao khác do Admin cấp trong `StaffManagementModal`. |
-| **`ADMIN`**<br>*(Quản trị viên / Kiểm toán viên)* | Toàn bộ phân hệ: `TỔNG QUAN`, `TÀI SẢN CÂY` (`BẢNG` / `BẢN ĐỒ`), `ĐIỀU HÀNH & XE`, `SỰ CỐ`, `KIỂM TOÁN`, Quản lý nhân sự, Cổng `/admin` & `/verifier` | Mặc định sở hữu toàn bộ 5 quyền: **`CARE_WRITE`**, **`INCIDENT_RESOLVE`**, **`TREE_FELL_APPROVE`** (Phê duyệt đốn hạ cây Loại 3), **`EXPORT_REPORT`** (Xuất báo cáo A4 Sở Xây Dựng), **`STAFF_MANAGE`** (Quản trị nhân sự & phân quyền). |
-
-#### Quy trình tương tác Đăng nhập & Phân quyền
-
-1. **Mở luồng đăng nhập / chọn vai trò:** Người dùng mở `LoginModal` (khi truy cập khu vực yêu cầu xác thực) hoặc chọn vai trò trực tiếp trên Profile Dropdown của `Header.tsx`.
-2. **Xác thực theo đối tượng:**
-   - *Người dân:* Chọn đăng nhập SĐT/Email và nhập mã OTP 6 số (hoặc chọn tài khoản mẫu) $\rightarrow$ hệ thống điều hướng vào tab `citizen_portal` (*Hồ sơ của tôi*).
-   - *Cán bộ / Quản trị viên:* Nhập Username/Password công vụ (hoặc chọn nhanh thẻ `ADMIN`/`STAFF` khi demo) $\rightarrow$ bấm **`Xác nhận Đăng nhập Cán Bộ`**.
-3. **Điều hướng & kiểm tra quyền tự động:** Sau khi đăng nhập thành công (`handleLoginSuccess` trong `src/App.tsx`), hệ thống tự động đưa `ADMIN` về **`DashboardView`**, đưa `STAFF` về **`StaffWorkstationView`**, đưa `CITIZEN` về **`HomeLandingView` / `CitizenPortalView`** và cập nhật thanh điều hướng `Header` theo đúng vai trò. Khi người dùng thực hiện tác vụ bị giới hạn (ví dụ nhân viên chưa được cấp `STAFF_MANAGE` hoặc `TREE_FELL_APPROVE`), hàm `assertPermission()` chặn thao tác và hiển thị thông báo `403 FORBIDDEN` nêu rõ tên quyền còn thiếu để liên hệ Quản trị viên.
+| **`CITIZEN`** *(Người dân)* | `TRANG CHỦ`, `BẢN ĐỒ SỐ`, `PHẢN ÁNH SỰ CỐ`, `HỒ SƠ CỦA TÔI`, Quét QR công cộng, Cổng `/citizen` | Xem lý lịch cây công khai, quét QR kiểm chứng On-chain, gửi phản ánh sự cố không cần đăng nhập và tra cứu vé cứu hộ. |
+| **`STAFF`** *(Kỹ thuật viên)* | `BÀN LÀM VIỆC`, `LỆNH CÔNG TÁC`, `BẢN ĐỒ`, `SỰ CỐ`, Quét QR quản trị thực địa | Mặc định sở hữu **`CARE_WRITE`** (Ghi nhật ký chăm sóc/duy tu tuyến) và **`INCIDENT_RESOLVE`** (Xử lý sự cố hiện trường); các quyền nâng cao do Admin phân công. |
+| **`ADMIN`** *(Quản trị viên)* | Toàn bộ Web SPA (`TỔNG QUAN`, `TÀI SẢN CÂY`, `ĐIỀU HÀNH & XE`, `SỰ CỐ`, `KIỂM TOÁN`, Quản lý Nhân sự) và `/admin`, `/verifier` | Mặc định sở hữu đủ 5 quyền: **`CARE_WRITE`**, **`INCIDENT_RESOLVE`**, **`TREE_FELL_APPROVE`**, **`EXPORT_REPORT`**, **`STAFF_MANAGE`**. |
