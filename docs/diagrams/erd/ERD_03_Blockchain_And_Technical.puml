@@ -1,0 +1,106 @@
+@startuml ERD_03_Blockchain_And_Technical
+left to right direction
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam roundcorner 8
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 11
+skinparam nodesep 45
+skinparam ranksep 90
+
+title SƠ ĐỒ ERD CHI TIẾT — AI, BLOCKCHAIN QUEUE & HẠ TẦNG KỸ THUẬT (5 BẢNG + THAM CHIẾU)
+
+entity "ai_assessments" as ai_assessments #FFF7ED {
+    * id : INTEGER <<PK, AUTOINCREMENT>>
+    --
+    # tree_id : INTEGER <<FK, NULLABLE, IDX>>
+    * assessment_type : TEXT <<NOT NULL, CHECK, IDX>>
+    score : REAL
+    grade : TEXT
+    risk_level : TEXT <<CHECK>>
+    summary : TEXT
+    details : TEXT
+    data_hash : TEXT
+    tx_hash : TEXT
+    anchor_status : TEXT <<DEFAULT 'NOT_ANCHORED', CHECK>>
+    created_at : DATETIME <<DEFAULT CURRENT_TIMESTAMP>>
+}
+
+entity "otp_codes" as otp_codes #FFF7ED {
+    * id : INTEGER <<PK, AUTOINCREMENT>>
+    --
+    * email : TEXT <<NOT NULL, IDX>>
+    * code : TEXT <<NOT NULL>>
+    type : TEXT <<DEFAULT 'LOGIN', CHECK>>
+    * expires_at : DATETIME <<NOT NULL>>
+    is_used : INTEGER <<DEFAULT 0>>
+    created_at : DATETIME <<DEFAULT CURRENT_TIMESTAMP>>
+}
+
+entity "idempotency_keys" as idempotency_keys #FFF7ED {
+    * key : TEXT <<PK>>
+    --
+    * method : TEXT <<NOT NULL>>
+    * path : TEXT <<NOT NULL>>
+    user_id : TEXT
+    request_hash : TEXT
+    status : TEXT <<DEFAULT 'COMPLETED'>>
+    * status_code : INTEGER <<NOT NULL>>
+    * response_json : TEXT <<NOT NULL>>
+    created_at : DATETIME <<DEFAULT CURRENT_TIMESTAMP>>
+}
+
+entity "blockchain_anchor_jobs" as blockchain_anchor_jobs #FFF7ED {
+    * id : INTEGER <<PK, AUTOINCREMENT>>
+    --
+    * entity_type : TEXT <<NOT NULL>>
+    * entity_id : TEXT <<NOT NULL, LOGICAL>>
+    * payload_hash : TEXT <<NOT NULL>>
+    * status : TEXT <<DEFAULT 'PENDING', CHECK>>
+    retry_count : INTEGER <<DEFAULT 0>>
+    last_error : TEXT
+    next_retry_at : DATETIME <<DEFAULT CURRENT_TIMESTAMP>>
+    tx_hash : TEXT
+    created_at : DATETIME <<DEFAULT CURRENT_TIMESTAMP>>
+    started_at : DATETIME
+    completed_at : DATETIME
+}
+
+entity "blockchain_anchor_queue\n<<LEGACY / UNUSED>>" as blockchain_anchor_queue #F8FAFC {
+    * id : TEXT <<PK>>
+    --
+    * payload_type : TEXT <<NOT NULL>>
+    * payload_id : TEXT <<NOT NULL>>
+    * payload_hash : TEXT <<NOT NULL>>
+    canonical_json : TEXT
+    status : TEXT <<DEFAULT 'PENDING', IDX>>
+    retry_count : INTEGER <<DEFAULT 0>>
+    max_retries : INTEGER <<DEFAULT 5>>
+    last_error : TEXT
+    last_attempt_at : DATETIME
+    next_retry_at : DATETIME <<IDX>>
+    tx_hash : TEXT
+    block_number : INTEGER
+    created_at : DATETIME
+    updated_at : DATETIME
+}
+
+entity "trees (Core Ref)" as trees #F0FDF4 {
+    * id : INTEGER <<PK>>
+    --
+    * tree_code : TEXT <<UNIQUE>>
+}
+
+note as N_GAP
+  <b>GAP-DB-01 (P0) — POSTGRESQL MIGRATION ONLY / SQLITE DDL MISSING:</b>
+  Bảng <b>integrity_anchors</b> (id, record_type, record_id, canonical_payload,
+  sha256_hash, tx_hash, block_number, anchored_at, anchor_status, created_at)
+  được <i>blockchainController.js</i> truy vấn nhưng KHÔNG có DDL trong <i>db.js</i>
+  (chỉ tồn tại trong <i>backend/migrations/001_init_postgres_postgis.sql:375</i>).
+end note
+
+trees |o--o{ ai_assessments : "FK: tree_id (ON DELETE CASCADE)"
+trees |o..o{ blockchain_anchor_jobs : "LOGICAL (polymorphic entity_id)"
+ai_assessments |o..o{ blockchain_anchor_jobs : "LOGICAL (polymorphic entity_id)"
+
+@enduml

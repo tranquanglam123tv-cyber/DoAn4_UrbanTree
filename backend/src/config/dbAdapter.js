@@ -6,9 +6,26 @@
  *   và escaped `\?` cho toán tử JSONB của PostgreSQL.
  * - Hỗ trợ Transaction trên cùng 1 connection, insertReturningId, và date math helpers.
  */
+const { AsyncLocalStorage } = require('async_hooks');
 const sqliteDb = require('./db');
 
 const DB_DRIVER = (process.env.DB_DRIVER || 'sqlite').toLowerCase() === 'postgres' ? 'postgres' : 'sqlite';
+
+// 🔒 R1 (AUD-002): Mutex bất đồng bộ chỉ dành riêng cho SQLite transaction
+// + AsyncLocalStorage để hỗ trợ nested transaction bằng SAVEPOINT mà không deadlock.
+const sqliteTxStorage = new AsyncLocalStorage();
+let sqliteMutexTail = Promise.resolve();
+let savepointCounter = 0;
+
+function acquireSqliteTxLock() {
+  let release;
+  const next = new Promise((resolve) => {
+    release = resolve;
+  });
+  const wait = sqliteMutexTail;
+  sqliteMutexTail = sqliteMutexTail.then(() => next, () => next);
+  return wait.then(() => release);
+}
 
 /**
  * Chuyển đổi `?` placeholder sang `$1, $2, ...` cho PostgreSQL một cách an toàn tuyệt đối.
@@ -253,15 +270,37 @@ const dbAdapter = {
       }
     }
 
+    // Nếu đang ở bên trong 1 SQLite transaction (nested) -> dùng SAVEPOINT để tránh deadlock
+    const activeCtx = sqliteTxStorage.getStore();
+    if (activeCtx) {
+      const spName = `sp_nested_${++savepointCounter}`;
+      await activeCtx.tx.run(`SAVEPOINT ${spName}`);
+      try {
+        const result = await workFn(activeCtx.tx);
+        await activeCtx.tx.run(`RELEASE SAVEPOINT ${spName}`);
+        return result;
+      } catch (err) {
+        await activeCtx.tx.run(`ROLLBACK TO SAVEPOINT ${spName}`).catch(() => {});
+        await activeCtx.tx.run(`RELEASE SAVEPOINT ${spName}`).catch(() => {});
+        throw err;
+      }
+    }
+
+    // Chiếm Mutex cho SQLite transaction cấp ngoài cùng (luôn giải phóng trong finally)
+    const release = await acquireSqliteTxLock();
     const tx = createSqliteExecutor(sqliteDb);
-    await tx.run('BEGIN TRANSACTION');
     try {
-      const result = await workFn(tx);
-      await tx.run('COMMIT');
-      return result;
-    } catch (err) {
-      await tx.run('ROLLBACK').catch(() => {});
-      throw err;
+      await tx.run('BEGIN TRANSACTION');
+      try {
+        const result = await sqliteTxStorage.run({ tx }, () => workFn(tx));
+        await tx.run('COMMIT');
+        return result;
+      } catch (err) {
+        await tx.run('ROLLBACK').catch(() => {});
+        throw err;
+      }
+    } finally {
+      release();
     }
   },
 

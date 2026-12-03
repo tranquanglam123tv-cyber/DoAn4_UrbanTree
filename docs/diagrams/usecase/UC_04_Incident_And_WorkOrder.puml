@@ -1,0 +1,53 @@
+@startuml UC_04_Incident_And_WorkOrder
+left to right direction
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam roundcorner 10
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 11
+skinparam packageStyle rectangle
+skinparam nodesep 25
+skinparam ranksep 55
+
+title SƠ ĐỒ USE CASE PHÂN RÃ MODULE — SỰ CỐ & LỆNH CÔNG TÁC (WORK ORDER)
+
+actor "Người dân\n(Resident)" as Resident
+actor "Quản trị viên\n(Admin)" as Admin
+actor "Nhân viên\nhiện trường (Staff)" as Staff
+
+rectangle "Phân hệ Tiếp nhận Sự cố & Vận hành Lệnh Công tác" {
+
+    package "Luồng Phản ánh & Tiếp nhận Sự cố (Core)" #FFF7ED {
+        usecase "UC-05.1: Gửi phản ánh sự cố" as UC05_1
+        usecase "UC-05.1a: Đính kèm hình ảnh sự cố" as UC05_1a
+        usecase "UC-05.1b: Kiểm tra trùng lặp\nkhông gian-thời gian" as UC05_1b
+        usecase "UC-05.1c: Đối chiếu tọa độ GPS\nhiện trường" as UC05_1c
+        usecase "UC-05.2: Tra cứu tiến độ sự cố" as UC05_2
+        usecase "UC-05.3: Tiếp nhận & Phân công\nxử lý sự cố" as UC05_3
+        usecase "UC-05.4: Cập nhật tiến độ &\nNghiệm thu xử lý sự cố" as UC05_4
+    }
+
+    package "Luồng Lệnh Công tác & Chiến dịch (Extended)" #EFF6FF {
+        usecase "UC-07.1: Tạo & Phân bổ Lệnh công tác\n(Sự cố / Tuyến đường / Định kỳ)" as UC07_1
+        usecase "UC-07.2: Kích hoạt Chiến dịch mùa bão\n& Lập lịch tự động (Auto-Scheduler)" as UC07_2
+        usecase "UC-07.3: Thực thi Checklist từng cây\ntrên tuyến công tác" as UC07_3
+        usecase "UC-07.4: Nghiệm thu & Đóng\nLệnh công tác" as UC07_4
+    }
+}
+
+Resident --> UC05_1
+Resident --> UC05_2
+
+Admin --> UC05_3
+Admin --> UC07_1
+Admin --> UC07_2
+Admin --> UC07_4
+
+Staff --> UC05_4
+Staff --> UC07_3
+
+UC05_1 ..> UC05_1b : <<include>>
+UC05_1a ..> UC05_1 : <<extend>>\n[Tùy chọn gửi ảnh]
+UC05_1c ..> UC05_1 : <<extend>>\n[Nếu có quyền GPS]
+
+@enduml

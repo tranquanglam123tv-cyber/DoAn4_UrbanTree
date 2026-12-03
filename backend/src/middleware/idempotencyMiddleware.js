@@ -3,16 +3,54 @@ const dbAdapter = require('../config/dbAdapter');
 
 const LOCK_TTL_SECONDS = 30;
 
+/**
+ * 🔒 R1 (AUD-006): Canonicalize JSON trước khi băm SHA-256
+ * Bảo đảm { a: 1, b: 2 } và { b: 2, a: 1 } cho ra cùng một hash ổn định.
+ */
+function canonicalizeJson(value) {
+  if (value === null || typeof value !== 'object') {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => (item === undefined ? null : canonicalizeJson(item)));
+  }
+  const sorted = {};
+  const keys = Object.keys(value).sort();
+  for (const key of keys) {
+    const val = value[key];
+    if (val !== undefined) {
+      sorted[key] = canonicalizeJson(val);
+    }
+  }
+  return sorted;
+}
+
 function computeRequestHash(req) {
-  const bodyStr = JSON.stringify(req.body || {});
-  return crypto.createHash('sha256').update(`${req.method}:${req.originalUrl}:${bodyStr}`).digest('hex');
+  const canonicalBody = JSON.stringify(canonicalizeJson(req.body || {}));
+  return crypto.createHash('sha256').update(`${req.method}:${req.originalUrl}:${canonicalBody}`).digest('hex');
 }
 
 /**
- * 🔒 G2.4 DUAL-DRIVER ATOMIC IDEMPOTENCY MIDDLEWARE
- * - Hỗ trợ song song SQLite (INSERT OR IGNORE) và PostgreSQL (ON CONFLICT DO NOTHING RETURNING).
- * - Lưu `request_hash` (SHA-256) để chặn tái sử dụng key cho payload khác (HTTP 422).
- * - Tự động giải phóng khóa IN_PROGRESS nếu lỗi (4xx/5xx), ngắt kết nối hoặc quá TTL (30s).
+ * 🔒 R1 (AUD-001): Đánh dấu hoàn tất idempotency BÊN TRONG cùng transaction nghiệp vụ.
+ * Giúp thao tác ghi nghiệp vụ và cập nhật khóa COMPLETED commit/rollback nguyên tử.
+ */
+async function markIdempotencyCompletedInTx(tx, idempotencyKey, statusCode, body) {
+  if (!idempotencyKey) return;
+  const serialized = JSON.stringify(body);
+  await tx.run(
+    `UPDATE idempotency_keys
+     SET status = 'COMPLETED', status_code = ?, response_json = ?
+     WHERE key = ?`,
+    [statusCode, serialized, idempotencyKey]
+  );
+}
+
+/**
+ * 🔒 R1 ATOMIC IDEMPOTENCY MIDDLEWARE
+ * - Dùng INSERT OR IGNORE (SQLite) / ON CONFLICT DO NOTHING RETURNING (PostgreSQL).
+ * - Canonical JSON SHA-256 request_hash chống tái sử dụng key khác payload (HTTP 422).
+ * - KHÔNG giải phóng khóa IN_PROGRESS khi client disconnect giữa chừng (tránh trùng ghi khi DB đã commit).
+ * - Hỗ trợ `req.commitIdempotency(tx, statusCode, body)` để gộp chung transaction nghiệp vụ.
  */
 async function idempotencyMiddleware(req, res, next) {
   const idempotencyKey = req.headers['x-idempotency-key'];
@@ -33,7 +71,7 @@ async function idempotencyMiddleware(req, res, next) {
   const isPg = dbAdapter.isPostgres();
 
   try {
-    // 1. Thu hồi khóa IN_PROGRESS bị kẹt quá TTL
+    // 1. Thu hồi khóa IN_PROGRESS bị kẹt quá TTL (30s)
     const cleanupSql = isPg
       ? `DELETE FROM idempotency_keys WHERE key = ? AND status = 'IN_PROGRESS' AND created_at < NOW() - INTERVAL '${LOCK_TTL_SECONDS} seconds'`
       : `DELETE FROM idempotency_keys WHERE key = ? AND status = 'IN_PROGRESS' AND datetime(created_at, '+${LOCK_TTL_SECONDS} seconds') < datetime('now')`;
@@ -94,28 +132,21 @@ async function idempotencyMiddleware(req, res, next) {
       }
     }
 
-    // 3. Chiếm khóa thành công -> Bắt sự kiện đóng kết nối và res.json
-    let finalized = false;
-    const releaseLockIfUnfinished = () => {
-      if (!finalized) {
-        finalized = true;
-        void dbAdapter
-          .run("DELETE FROM idempotency_keys WHERE key = ? AND status = 'IN_PROGRESS'", [trimmedKey])
-          .catch(() => {});
-      }
+    // 3. Gắn helper để controller có thể commit idempotency ngay trong cùng transaction nghiệp vụ
+    let committedInTx = false;
+    req.idempotencyKey = trimmedKey;
+    req.commitIdempotency = async (tx, statusCode, body) => {
+      await markIdempotencyCompletedInTx(tx, trimmedKey, statusCode, body);
+      committedInTx = true;
     };
-
-    res.on('close', () => {
-      if (!res.writableEnded) {
-        releaseLockIfUnfinished();
-      }
-    });
 
     const originalJson = res.json.bind(res);
     res.json = (body) => {
       const statusCode = res.statusCode || 200;
       if (statusCode >= 200 && statusCode < 300) {
-        finalized = true;
+        if (committedInTx) {
+          return originalJson(body);
+        }
         const serialized = JSON.stringify(body);
         dbAdapter
           .run(
@@ -129,7 +160,10 @@ async function idempotencyMiddleware(req, res, next) {
         return res;
       }
 
-      releaseLockIfUnfinished();
+      // Chỉ giải phóng khóa khi ứng dụng chủ động trả về lỗi 4xx/5xx (chưa commit)
+      void dbAdapter
+        .run("DELETE FROM idempotency_keys WHERE key = ? AND status = 'IN_PROGRESS'", [trimmedKey])
+        .catch(() => {});
       return originalJson(body);
     };
 
@@ -139,4 +173,9 @@ async function idempotencyMiddleware(req, res, next) {
   }
 }
 
-module.exports = { idempotencyMiddleware };
+module.exports = {
+  idempotencyMiddleware,
+  canonicalizeJson,
+  computeRequestHash,
+  markIdempotencyCompletedInTx,
+};

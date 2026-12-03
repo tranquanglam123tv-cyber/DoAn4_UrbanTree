@@ -1,0 +1,47 @@
+@startuml UC_05_QR_And_Blockchain
+left to right direction
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam roundcorner 10
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 11
+skinparam packageStyle rectangle
+skinparam nodesep 25
+skinparam ranksep 55
+
+title SƠ ĐỒ USE CASE PHÂN RÃ MODULE — MÃ QR & BẢO CHỨNG BLOCKCHAIN
+
+actor "Quản trị viên\n(Admin)" as Admin
+actor "Nhân viên\n(Staff)" as Staff
+actor "Người dân\n(Resident)" as Resident
+
+rectangle "Phân hệ Mã QR & Bảo chứng Toàn vẹn Blockchain" {
+
+    package "Quản lý & Tra cứu Mã QR" #F0FDF4 {
+        usecase "UC-03.1b: Xem, tải xuống\n& In mã QR" as UC03_1b
+        usecase "UC-03.2: Quét mã QR\nnhận diện cây" as UC03_2
+        usecase "UC-03.3a: Xem hồ sơ cây xanh\ncông khai" as UC03_3a
+    }
+
+    package "Bảo chứng & Xác minh Blockchain" #FFF7ED {
+        usecase "UC-06.1: Neo hash hàng loạt\n(Batch Anchor)" as UC06_1
+        usecase "UC-06.2: Xác minh toàn vẹn &\nXem Blockchain Explorer" as UC06_2
+    }
+}
+
+actor "Mạng Blockchain\n(Hardhat EVM)" as Blockchain <<System>>
+
+Admin --> UC03_1b
+Admin --> UC06_1
+Admin --> UC06_2
+
+Staff --> UC03_2
+
+Resident --> UC03_2
+Resident --> UC03_3a
+Resident --> UC06_2
+
+UC06_1 --> Blockchain
+UC06_2 --> Blockchain
+
+@enduml

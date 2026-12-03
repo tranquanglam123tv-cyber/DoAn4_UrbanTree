@@ -1,0 +1,84 @@
+@startuml SD_06_Incident_Processing
+autonumber
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam roundcorner 8
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 11
+skinparam sequenceMessageAlign center
+
+title SD_06 — TIẾP NHẬN & CẬP NHẬT TRẠNG THÁI XỬ LÝ SỰ CỐ\n<size:10>Trace ID: TR-11 | incidentRoutes.js:21 → incidentController.js:384-547</size>
+
+actor "Admin / Staff" as Actor
+boundary "IncidentsView /\nStaffWorkstationView" as UI
+participant "incidentRoutes" as Router
+participant "authMiddleware" as Auth
+participant "incidentController" as Ctrl
+participant "Incident\n(Static DAO)" as DAO
+database "SQLite DB\n(incidents, incident_updates,\nnotifications)" as DB
+participant "CacheService" as Cache
+participant "NotificationService" as Notif
+participant "SseService" as SSE
+
+Actor -> UI : Chọn trạng thái mới cho sự cố
+activate UI
+UI -> Router : PATCH /api/incidents/:id/status (Bearer JWT)
+activate Router
+Router -> Auth : authenticateToken() -> requireRoles('ADMIN','STAFF')
+activate Auth
+alt Chưa đăng nhập (401) / Sai quyền (403)
+    Auth --> UI : 401 Unauthorized / 403 Forbidden
+else Hợp lệ
+    Auth -> Ctrl : updateIncidentStatus(req, res)
+    deactivate Auth
+    activate Ctrl
+
+    alt Thiếu status hoặc status không thuộc danh sách hợp lệ
+        Ctrl --> UI : 400 Bad Request
+    else Status hợp lệ
+        Ctrl -> DAO : Incident.getById(id, cb)
+        activate DAO
+        DAO -> DB : SELECT * FROM incidents WHERE id = ?
+        activate DB
+        DB --> DAO : currentIncident | null
+        deactivate DB
+        DAO --> Ctrl : (getErr, currentIncident)
+        deactivate DAO
+
+        alt !currentIncident
+            Ctrl --> UI : 404 Not Found
+        else currentStatus === normalizedStatus
+            Ctrl --> UI : 200 OK { alreadyInStatus: true }
+        else Vi phạm VALID_TRANSITIONS
+            Ctrl --> UI : 400 Bad Request (Chuyển trạng thái không hợp lệ)
+        else Chuyển trạng thái hợp lệ
+            Ctrl -> DAO : Incident.updateStatus(id, normalizedStatus, resolved_at, cb)
+            activate DAO
+            DAO -> DB : UPDATE incidents SET status = ?, resolved_at = ? WHERE id = ?
+            activate DB
+            DB --> DAO : result
+            deactivate DB
+            DAO --> Ctrl : (err, result)
+            deactivate DAO
+
+            Ctrl -> DB : db.run("INSERT INTO incident_updates (incident_id, actor_id, old_status, new_status, notes)")
+            Ctrl -> Cache : invalidateDashboardStats()
+            Ctrl ->> SSE : broadcast({ eventType: 'incident.status_changed' })
+            Ctrl -> Notif : createNotification({ targetRole: 'STAFF', type: 'INCIDENT_RESOLVED' })
+            activate Notif
+            Notif -> DB : INSERT INTO notifications (...) via dbAdapter
+            Notif --> Ctrl : notif
+            deactivate Notif
+            opt notif != null
+                Ctrl ->> SSE : broadcast({ eventType: 'notification.pushed' })
+            end
+            Ctrl --> UI : 200 OK { success: true, status, resolved_at }
+            UI --> Actor : Cập nhật giao diện & timeline sự cố
+        end
+    end
+    deactivate Ctrl
+end
+deactivate Router
+deactivate UI
+
+@enduml

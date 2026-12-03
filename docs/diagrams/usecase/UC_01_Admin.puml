@@ -1,0 +1,103 @@
+@startuml UC_01_Admin
+left to right direction
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam roundcorner 10
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 11
+skinparam packageStyle rectangle
+skinparam nodesep 25
+skinparam ranksep 55
+
+skinparam actor {
+    BackgroundColor #FEF2F2
+    BorderColor #B91C1C
+}
+
+skinparam usecase {
+    BackgroundColor #FFFFFF
+    BorderColor #475569
+}
+
+title SƠ ĐỒ USE CASE CHI TIẾT — TÁC NHÂN QUẢN TRỊ VIÊN (ADMIN)
+
+actor "Quản trị viên\n(Admin)" as Admin
+
+rectangle "Hệ thống UrbanTree — Phân hệ Quản trị (Admin)" {
+
+    package "Quản lý Tài khoản & Hệ thống" #F8FAFC {
+        usecase "UC-01.1: Đăng nhập mật khẩu /\nOTP / Google OAuth" as UC01_1
+        usecase "UC-10: Quản lý nhân sự &\nPhân quyền tổ đội" as UC10
+        usecase "UC-09.1: Xem Dashboard thống kê\n& Sinh khối CO2" as UC09_1
+        usecase "UC-09.2: Xem & Quản lý\nthông báo hệ thống" as UC09_2
+    }
+
+    package "Core: Quản lý Cây xanh & QR" #F0FDF4 {
+        usecase "UC-02.1: Xem danh sách &\nTìm kiếm cây xanh" as UC02_1
+        usecase "UC-03.3c: Xem hồ sơ chi tiết\nquản lý & Tác nghiệp cây" as UC03_3c
+        usecase "UC-02.2: Thêm mới cây xanh\n(Đơn lẻ / Hàng loạt)" as UC02_2
+        usecase "UC-03.1a: Sinh mã QR\nđịnh danh cây" as UC03_1a
+        usecase "UC-03.1b: Xem, tải xuống\n& In mã QR" as UC03_1b
+        usecase "UC-02.3: Cập nhật thông tin cây" as UC02_3
+        usecase "UC-02.4: Phê duyệt đốn hạ /\nGiải tỏa cây (Soft Delete)" as UC02_4
+        usecase "UC-02.4a: Nhập thông tin\nGiấy phép đốn hạ" as UC02_4a
+        usecase "UC-02.5: Quản lý danh mục\nloài cây (TreeType)" as UC02_5
+    }
+
+    package "Core: Sự cố, Chăm sóc & Blockchain" #FFF7ED {
+        usecase "UC-04.1: Ghi nhận nhật ký\nchăm sóc (Đơn lẻ / Hàng loạt)" as UC04_1
+        usecase "UC-04.3: Xem & Quản lý\nlịch sử chăm sóc cây" as UC04_3
+        usecase "UC-05.3: Tiếp nhận, lọc trùng\n& Phân công xử lý sự cố" as UC05_3
+        usecase "UC-05.4: Cập nhật / Đóng\ntrạng thái sự cố" as UC05_4
+        usecase "UC-06.1: Neo hash hàng loạt\n(Batch Anchor)" as UC06_1
+        usecase "UC-06.2: Xác minh toàn vẹn\n& Xem Blockchain Explorer" as UC06_2
+    }
+
+    package "Extended: Lệnh công tác & AI" #EFF6FF {
+        usecase "UC-07.1: Tạo & Phân bổ\nLệnh công tác (Tổ đội/Xe)" as UC07_1
+        usecase "UC-07.2: Kích hoạt Chiến dịch\nmùa bão & Auto-Scheduler" as UC07_2
+        usecase "UC-07.4: Nghiệm thu\nLệnh công tác" as UC07_4
+        usecase "UC-08.1: Chạy đánh giá sức khỏe\n& Dự báo rủi ro Gemini AI" as UC08_1
+    }
+}
+
+actor "Dịch vụ OAuth &\nEmail SMTP" as AuthProvider <<System>>
+actor "Mạng Blockchain\n(Hardhat EVM)" as Blockchain <<System>>
+actor "Google Gemini AI" as GeminiAI <<System>>
+
+Admin --> UC01_1
+Admin --> UC10
+Admin --> UC09_1
+Admin --> UC09_2
+
+Admin --> UC02_1
+Admin --> UC03_3c
+Admin --> UC02_2
+Admin --> UC03_1b
+Admin --> UC02_3
+Admin --> UC02_4
+Admin --> UC02_5
+
+Admin --> UC04_1
+Admin --> UC04_3
+Admin --> UC05_3
+Admin --> UC05_4
+Admin --> UC06_1
+Admin --> UC06_2
+
+Admin --> UC07_1
+Admin --> UC07_2
+Admin --> UC07_4
+Admin --> UC08_1
+
+UC01_1 --> AuthProvider
+UC04_1 --> Blockchain
+UC06_1 --> Blockchain
+UC06_2 --> Blockchain
+UC08_1 --> GeminiAI
+
+' Quan hệ Include (Use Case chính -> Use Case được bao gồm)
+UC02_2 ..> UC03_1a : <<include>>
+UC02_4 ..> UC02_4a : <<include>>
+
+@enduml

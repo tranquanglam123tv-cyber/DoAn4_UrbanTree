@@ -122,15 +122,14 @@ exports.batchAnchor = async (req, res) => {
     const now = new Date().toISOString();
     const receipts = [];
 
-    await queryRun('BEGIN TRANSACTION');
-    try {
+    await dbAdapter.transaction(async (tx) => {
       for (const item of items) {
         currentBlock += 1;
         const txHash = '0x' + sha256(`${item.recordType}:${item.recordId}:${currentBlock}:${Date.now()}`);
         const hash = (item.hash || '').toLowerCase();
         const canonical = item.canonicalJson || JSON.stringify({ recordType: item.recordType, recordId: item.recordId });
 
-        await queryRun(`
+        await tx.run(`
           INSERT INTO integrity_anchors (
             record_type, record_id, canonical_payload, sha256_hash, tx_hash, block_number, anchored_at, anchor_status
           )
@@ -146,11 +145,11 @@ exports.batchAnchor = async (req, res) => {
 
         // Cập nhật ngược vào bảng gốc
         if (item.recordType === 'TREE_PROFILE') {
-          await queryRun(`UPDATE trees SET data_hash = ? WHERE id = ? OR tree_code = ?`, [hash, item.recordId, item.recordId]);
+          await tx.run(`UPDATE trees SET data_hash = ? WHERE id = ? OR tree_code = ?`, [hash, item.recordId, item.recordId]);
         } else if (item.recordType === 'CARE_RECORD') {
-          await queryRun(`UPDATE care_records SET data_hash = ?, anchor_status = 'CONFIRMED' WHERE id = ?`, [hash, item.recordId]);
+          await tx.run(`UPDATE care_records SET data_hash = ?, anchor_status = 'CONFIRMED' WHERE id = ?`, [hash, item.recordId]);
         } else if (item.recordType === 'INCIDENT_REPORT') {
-          await queryRun(`UPDATE incidents SET data_hash = ? WHERE id = ?`, [hash, item.recordId]);
+          await tx.run(`UPDATE incidents SET data_hash = ? WHERE id = ?`, [hash, item.recordId]);
         }
 
         receipts.push({
@@ -161,11 +160,7 @@ exports.batchAnchor = async (req, res) => {
           hash
         });
       }
-      await queryRun('COMMIT');
-    } catch (txErr) {
-      await queryRun('ROLLBACK');
-      throw txErr;
-    }
+    });
 
     res.status(201).json({
       success: true,

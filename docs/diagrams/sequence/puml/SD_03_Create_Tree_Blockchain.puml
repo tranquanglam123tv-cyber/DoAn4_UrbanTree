@@ -1,0 +1,110 @@
+@startuml SD_03_Create_Tree_Blockchain
+autonumber
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam roundcorner 8
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 11
+skinparam sequenceMessageAlign center
+
+title SD_03 — THÊM CÂY MỚI, SINH QR & NEO BLOCKCHAIN\n<size:10>Trace ID: TR-06 | treeRoutes.js:26 → treeController.js:132-270</size>
+
+actor "Admin" as Admin
+boundary "TreeFormModal\n(UI)" as UI
+participant "treeRoutes" as Router
+participant "authMiddleware" as Auth
+participant "idempotencyMiddleware" as Idem
+participant "treeController" as Ctrl
+participant "qrcode /\nhashService" as HashQR
+participant "blockchainClient" as BC
+participant "UrbanTreeRegistry\n(Hardhat EVM)" as Contract
+participant "dbAdapter" as Adapter
+database "SQLite DB\n(trees, blockchain_audits,\nidempotency_keys)" as DB
+participant "CacheService" as Cache
+
+Admin -> UI : Nhập thông tin cây mới + Submit
+activate UI
+UI -> Router : POST /api/trees (Bearer JWT, Idempotency-Key)
+activate Router
+Router -> Auth : authenticateToken() -> requireRoles('ADMIN')
+activate Auth
+alt Thiếu / sai JWT
+    Auth --> UI : 401 Unauthorized
+    deactivate Auth
+else Không phải ADMIN
+    Auth --> UI : 403 Forbidden
+    deactivate Auth
+else Hợp lệ
+    Auth -> Idem : idempotencyMiddleware(req, res, next)
+    deactivate Auth
+    activate Idem
+    alt Key đã COMPLETED trước đó (Replay)
+        Idem --> UI : Trả về response đã cache (X-Idempotency-Replay: true)
+        deactivate Idem
+    else Key đang IN_PROGRESS (409) / Khác payload (422)
+        Idem --> UI : 409 Conflict / 422 Unprocessable Entity
+        deactivate Idem
+    else Key mới / không gửi key (next())
+        Idem -> Ctrl : createTree(req, res)
+        deactivate Idem
+        activate Ctrl
+
+        alt Thiếu dữ liệu bắt buộc
+            Ctrl --> UI : 400 Bad Request
+        else Dữ liệu hợp lệ
+            Ctrl -> HashQR : QRCode.toDataURL(qrPayload)
+            activate HashQR
+            HashQR --> Ctrl : qrCodeUrl (Base64 PNG)
+            Ctrl -> HashQR : hashTreeProfile(treeProfileData)
+            HashQR --> Ctrl : dataHash (SHA-256)
+            deactivate HashQR
+
+            note over Ctrl, Contract : Gọi Blockchain TRƯỚC dbAdapter.transaction() (không giữ SQLite lock)
+            Ctrl -> BC : anchor(actualCode, 'TREE_PROFILE', dataHash)
+            activate BC
+            BC -> Contract : anchorRecord(actualCode, 'TREE_PROFILE', dataHash)
+            activate Contract
+            alt EVM xác nhận thành công
+                Contract --> BC : tx.wait() receipt (txHash, blockNumber)
+                deactivate Contract
+                BC --> Ctrl : anchorResult (status = 'CONFIRMED')
+            else EVM offline / revert (catch bcErr)
+                Contract --> BC : Error / Revert
+                deactivate Contract
+                BC --> Ctrl : throw bcErr -> fallback status = 'PENDING'
+            end
+            deactivate BC
+
+            Ctrl -> Adapter : dbAdapter.transaction(async (tx) => ...)
+            activate Adapter
+            Adapter -> DB : BEGIN TRANSACTION
+            activate DB
+            Adapter -> DB : INSERT INTO trees (...)
+            Adapter -> DB : INSERT INTO blockchain_audits (status = CONFIRMED | PENDING)
+            opt typeof req.commitIdempotency === 'function'
+                Adapter -> DB : commitIdempotency(tx, 201, body) -> UPDATE idempotency_keys
+            end
+            alt Lỗi ghi DB (INSERT trees / blockchain_audits thất bại)
+                Adapter -> DB : ROLLBACK (gồm cả idempotency_keys)
+                deactivate DB
+                Adapter --> Ctrl : throw error
+                deactivate Adapter
+                Ctrl --> UI : 500 Internal Server Error\n(IdempotencyMiddleware xóa khóa IN_PROGRESS)
+            else Commit thành công
+                Adapter -> DB : COMMIT
+                deactivate DB
+                Adapter --> Ctrl : responseBody
+                deactivate Adapter
+
+                Ctrl -> Cache : invalidateDashboardStats()
+                Ctrl --> UI : 201 Created { data, qrCodeUrl, blockchain }
+                UI --> Admin : Thông báo thêm cây & neo Blockchain thành công
+            end
+        end
+        deactivate Ctrl
+    end
+end
+deactivate Router
+deactivate UI
+
+@enduml

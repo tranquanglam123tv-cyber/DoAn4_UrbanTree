@@ -1,7 +1,7 @@
 const dbAdapter = require('../config/dbAdapter');
 const cacheService = require('../services/cacheService');
 
-const DASHBOARD_STATS_CACHE_KEY = 'urbantree:dashboard:stats';
+const DASHBOARD_STATS_CACHE_KEY = cacheService.CACHE_KEYS.DASHBOARD_STATS;
 
 // Helper tiện ích dùng Dual-Driver Adapter (SQLite / PostgreSQL)
 const queryGet = (sql, params = []) => dbAdapter.get(sql, params);

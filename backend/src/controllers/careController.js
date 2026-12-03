@@ -1,8 +1,9 @@
 const CareRecord = require('../models/CareRecord');
 const Tree = require('../models/Tree');
-const db = require('../config/db');
+const dbAdapter = require('../config/dbAdapter');
 const hashService = require('../services/hashService');
 const blockchainClient = require('../services/blockchainClient');
+const cacheService = require('../services/cacheService');
 
 /**
  * 1. Lấy danh sách lịch sử chăm sóc (Hỗ trợ lọc theo tree_id, action_type và phân trang)
@@ -121,7 +122,7 @@ exports.addCareRecord = (req, res) => {
     }
   };
 
-  findTree((err, tree) => {
+  findTree(async (err, tree) => {
     if (err) {
       return res.status(500).json({
         success: false,
@@ -158,125 +159,151 @@ exports.addCareRecord = (req, res) => {
       action_date: actualActionDate
     });
 
-    // 2. Lưu bản ghi chăm sóc vào SQLite
-    CareRecord.create(
-      {
-        care_code: actualCareCode,
-        tree_id: actualTreeId,
-        staff_id: staff_id || null,
-        caretaker_name: caretaker_name.trim(),
-        action_type: action_type.trim(),
-        health_before: health_before || tree.health_status || null,
-        health_after: health_after || null,
-        notes: (notes || '').trim(),
-        image_before_url: image_before_url || null,
-        image_after_url: image_after_url || null,
-        data_hash: dataHash,
-        anchor_status: 'PENDING',
-        action_date: actualActionDate
-      },
-      async (insertErr, newRecord) => {
-        if (insertErr) {
-          return res.status(500).json({
-            success: false,
-            message: 'Lỗi lưu bản ghi chăm sóc vào cơ sở dữ liệu',
-            error: insertErr.message
-          });
-        }
+    // 2. Neo Blockchain trước (không giữ SQLite lock trong lúc chờ EVM)
+    let blockchainResult = null;
+    let anchorStatus = 'PENDING';
+    let bcAuditParams = null;
+    try {
+      const anchorResult = await blockchainClient.anchor(actualCareCode, 'CARE_LOG', dataHash);
+      anchorStatus = 'CONFIRMED';
+      blockchainResult = {
+        anchored: true,
+        status: 'CONFIRMED',
+        txHash: anchorResult.txHash,
+        blockNumber: anchorResult.blockNumber,
+        gasUsed: anchorResult.gasUsed,
+        recorder: anchorResult.recorder
+      };
+      bcAuditParams = { confirmed: true, anchorResult };
+    } catch (bcErr) {
+      blockchainResult = {
+        anchored: false,
+        status: 'PENDING',
+        message: 'Không thể kết nối EVM hoặc đã neo: ' + bcErr.message
+      };
+      bcAuditParams = { confirmed: false, errorMsg: bcErr.message };
+    }
 
-        // 3. Tự động neo bản ghi lên Blockchain (Nhiệm vụ 3 trong bàn giao)
-        let blockchainResult = null;
-        try {
-          const anchorResult = await blockchainClient.anchor(actualCareCode, 'CARE_LOG', dataHash);
-          blockchainResult = {
-            anchored: true,
-            status: 'CONFIRMED',
-            txHash: anchorResult.txHash,
-            blockNumber: anchorResult.blockNumber,
-            gasUsed: anchorResult.gasUsed,
-            recorder: anchorResult.recorder
-          };
+    // 3. Lưu care_records + blockchain_audits + idempotency COMPLETED nguyên tử trong 1 transaction
+    try {
+      const responseBody = await dbAdapter.transaction(async (tx) => {
+        const ins = await tx.insertReturningId(
+          `INSERT INTO care_records (
+            care_code, tree_id, staff_id, caretaker_name, action_type,
+            health_before, health_after, notes, image_before_url, image_after_url,
+            data_hash, anchor_status, action_date
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))`,
+          [
+            actualCareCode,
+            actualTreeId,
+            staff_id || null,
+            caretaker_name.trim(),
+            action_type.trim(),
+            health_before || tree.health_status || null,
+            health_after || null,
+            (notes || '').trim(),
+            image_before_url || null,
+            image_after_url || null,
+            dataHash,
+            anchorStatus,
+            actualActionDate
+          ]
+        );
 
-          // Cập nhật trạng thái CONFIRMED vào bảng care_records
-          CareRecord.updateAnchor(newRecord.id, dataHash, 'CONFIRMED', () => {});
-
-          // Lưu vết kiểm toán vào blockchain_audits
-          db.run(
+        if (bcAuditParams.confirmed) {
+          const ar = bcAuditParams.anchorResult;
+          await tx.run(
             `INSERT INTO blockchain_audits (record_type, record_id, data_hash, tx_hash, block_number, recorder_address, status, confirmed_at)
              VALUES (?, ?, ?, ?, ?, ?, 'CONFIRMED', CURRENT_TIMESTAMP)`,
-            ['CARE_LOG', actualCareCode, dataHash, anchorResult.txHash, anchorResult.blockNumber, anchorResult.recorder]
+            ['CARE_LOG', actualCareCode, dataHash, ar.txHash, ar.blockNumber, ar.recorder]
           );
-        } catch (bcErr) {
-          blockchainResult = {
-            anchored: false,
-            status: 'PENDING',
-            message: 'Không thể kết nối EVM hoặc đã neo: ' + bcErr.message
-          };
-
-          db.run(
+        } else {
+          await tx.run(
             `INSERT INTO blockchain_audits (record_type, record_id, data_hash, status, last_error)
              VALUES (?, ?, ?, 'PENDING', ?)`,
-            ['CARE_LOG', actualCareCode, dataHash, bcErr.message]
+            ['CARE_LOG', actualCareCode, dataHash, bcAuditParams.errorMsg]
           );
         }
 
-        res.status(201).json({
+        const newRecord = await tx.get('SELECT * FROM care_records WHERE id = ?', [ins.id]);
+        const body = {
           success: true,
-          care_id: newRecord.id,
+          care_id: ins.id,
           care_code: actualCareCode,
           message: 'Đã lưu nhật ký bảo dưỡng thực địa và neo Blockchain thành công',
           data: {
-            ...newRecord,
+            ...(newRecord || { id: ins.id, care_code: actualCareCode }),
             data_hash: dataHash
           },
           blockchain: blockchainResult
-        });
-      }
-    );
+        };
+
+        if (typeof req.commitIdempotency === 'function') {
+          await req.commitIdempotency(tx, 201, body);
+        }
+        return body;
+      });
+
+      await cacheService.invalidateDashboardStats();
+      return res.status(201).json(responseBody);
+    } catch (insertErr) {
+      return res.status(500).json({
+        success: false,
+        message: 'Lỗi lưu bản ghi chăm sóc vào cơ sở dữ liệu',
+        error: insertErr.message
+      });
+    }
   });
 };
 
 /**
- * 4. Thêm hàng loạt bản ghi chăm sóc (Bulk Insert với SQLite Transaction)
+ * 4. Thêm hàng loạt bản ghi chăm sóc (Bulk Insert với dbAdapter.transaction + Atomic Idempotency)
  * Endpoint: POST /api/care-records/bulk
  */
-exports.addCareRecordsBulk = (req, res) => {
+exports.addCareRecordsBulk = async (req, res) => {
   const { records } = req.body;
   if (!Array.isArray(records) || records.length === 0) {
     return res.status(400).json({ success: false, message: 'Danh sách chăm sóc rỗng' });
   }
 
-  db.serialize(() => {
-    db.run('BEGIN TRANSACTION');
-    const stmt = db.prepare(`
-      INSERT OR REPLACE INTO care_records (
-        care_code, tree_id, tree_code, caretaker_name, action_type,
-        health_before, health_after, notes, action_date, data_hash
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
+  try {
+    const responseBody = await dbAdapter.transaction(async (tx) => {
+      let inserted = 0;
+      for (const r of records) {
+        const code = r.id || `care-${Date.now()}-${inserted}`;
+        const treeCode = r.treeId || 'CT-01';
+        const staff = r.staffName || 'Đội Kỹ Thuật';
+        const action = r.actionType || 'Cắt tỉa';
+        const hBefore = r.healthBefore || 'GOOD';
+        const hAfter = r.healthAfter || 'GOOD';
+        const notes = r.notes || '';
+        const date = r.performedAt || new Date().toISOString();
+        const hash = r.payloadHash || null;
 
-    let inserted = 0;
-    for (const r of records) {
-      const code = r.id || `care-${Date.now()}-${inserted}`;
-      const treeCode = r.treeId || 'CT-01';
-      const staff = r.staffName || 'Đội Kỹ Thuật';
-      const action = r.actionType || 'Cắt tỉa';
-      const hBefore = r.healthBefore || 'GOOD';
-      const hAfter = r.healthAfter || 'GOOD';
-      const notes = r.notes || '';
-      const date = r.performedAt || new Date().toISOString();
-      const hash = r.payloadHash || null;
-
-      stmt.run(code, 1, treeCode, staff, action, hBefore, hAfter, notes, date, hash);
-      inserted++;
-    }
-
-    stmt.finalize();
-    db.run('COMMIT', (err) => {
-      if (err) {
-        return res.status(500).json({ success: false, message: 'Lỗi commit care records', error: err.message });
+        await tx.run(
+          `INSERT OR REPLACE INTO care_records (
+            care_code, tree_id, tree_code, caretaker_name, action_type,
+            health_before, health_after, notes, action_date, data_hash
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [code, 1, treeCode, staff, action, hBefore, hAfter, notes, date, hash]
+        );
+        inserted++;
       }
-      res.json({ success: true, message: `Đã lưu vĩnh viễn ${inserted} bản ghi chăm sóc vào SQLite Server`, count: inserted });
+
+      const body = {
+        success: true,
+        message: `Đã lưu vĩnh viễn ${inserted} bản ghi chăm sóc vào SQLite Server`,
+        count: inserted
+      };
+      if (typeof req.commitIdempotency === 'function') {
+        await req.commitIdempotency(tx, 200, body);
+      }
+      return body;
     });
-  });
+
+    await cacheService.invalidateDashboardStats();
+    return res.json(responseBody);
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Lỗi commit care records', error: err.message });
+  }
 };

@@ -36,7 +36,39 @@ const TOPOLOGICAL_TABLE_ORDER = [
   'idempotency_keys',
 ];
 
-async function runMigration() {
+function buildInsertSql(tableName, cols) {
+  const colNamesSql = cols.map((c) => `"${c}"`).join(', ');
+  const placeholders = cols.map((_, idx) => `$${idx + 1}`).join(', ');
+  // AUD-004: Tuyệt đối không dùng ON CONFLICT DO NOTHING để tránh bỏ qua lỗi trùng khóa âm thầm
+  return `INSERT INTO "${tableName}" (${colNamesSql}) VALUES (${placeholders})`;
+}
+
+async function ensureTargetCleanOrTruncate(pgClient, orderedTables, cleanFlag = false) {
+  const nonEmpty = [];
+  for (const name of orderedTables) {
+    const res = await pgClient.query(`SELECT COUNT(*)::int AS c FROM "${name}"`);
+    const count = res.rows[0] ? res.rows[0].c : 0;
+    if (count > 0) {
+      nonEmpty.push({ table: name, count });
+    }
+  }
+
+  if (nonEmpty.length > 0 && !cleanFlag) {
+    const summary = nonEmpty.map((t) => `${t.table}(${t.count})`).join(', ');
+    throw new Error(
+      `[AUD-004] Target PostgreSQL database is NOT empty (${summary}). Aborting migration to prevent silent data drift. Re-run with --clean to truncate target tables first.`
+    );
+  }
+
+  if (nonEmpty.length > 0 && cleanFlag) {
+    const tableList = [...orderedTables].reverse().map((t) => `"${t}"`).join(', ');
+    await pgClient.query(`TRUNCATE TABLE ${tableList} RESTART IDENTITY CASCADE`);
+    console.log(`🧹 [--clean] Đã xóa sạch ${nonEmpty.length} bảng đích trước khi migrate.`);
+  }
+}
+
+async function runMigration(options = {}) {
+  const cleanFlag = Boolean(options.clean ?? process.argv.includes('--clean'));
   let PgPool;
   try {
     ({ Pool: PgPool } = require('pg'));
@@ -56,7 +88,6 @@ async function runMigration() {
   const pgPool = new PgPool({ connectionString: databaseUrl });
 
   const sqlAll = (sql) => new Promise((res, rej) => sqliteDb.all(sql, (e, r) => (e ? rej(e) : res(r))));
-  const sqlGet = (sql) => new Promise((res, rej) => sqliteDb.get(sql, (e, r) => (e ? rej(e) : res(r))));
 
   try {
     const schemaSql = fs.readFileSync(path.resolve(__dirname, '../migrations/001_init_postgres_postgis.sql'), 'utf8');
@@ -74,6 +105,9 @@ async function runMigration() {
     try {
       await client.query('BEGIN');
 
+      // AUD-004: Kiểm tra bảng đích phải trống (hoặc --clean được xác nhận)
+      await ensureTargetCleanOrTruncate(client, orderedTables, cleanFlag);
+
       for (const name of orderedTables) {
         const rows = await sqlAll(`SELECT * FROM "${name}"`);
         if (rows.length === 0) {
@@ -82,9 +116,7 @@ async function runMigration() {
         }
 
         const cols = Object.keys(rows[0]);
-        const colNamesSql = cols.map((c) => `"${c}"`).join(', ');
-        const placeholders = cols.map((_, idx) => `$${idx + 1}`).join(', ');
-        const insertSql = `INSERT INTO "${name}" (${colNamesSql}) VALUES (${placeholders}) ON CONFLICT DO NOTHING`;
+        const insertSql = buildInsertSql(name, cols);
 
         for (const row of rows) {
           const vals = cols.map((c) => row[c]);
@@ -156,7 +188,16 @@ async function runMigration() {
   }
 }
 
-runMigration().catch((err) => {
-  console.error('💥 Migration failed:', err);
-  process.exit(1);
-});
+if (require.main === module) {
+  runMigration().catch((err) => {
+    console.error('💥 Migration failed:', err);
+    process.exit(1);
+  });
+}
+
+module.exports = {
+  TOPOLOGICAL_TABLE_ORDER,
+  buildInsertSql,
+  ensureTargetCleanOrTruncate,
+  runMigration,
+};

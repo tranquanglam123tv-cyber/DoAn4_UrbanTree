@@ -189,9 +189,11 @@ app.get('/api/blockchain/queue-stats', async (req, res) => {
 });
 
 // Khởi chạy server nếu chạy trực tiếp
+const cacheService = require('./services/cacheService');
+
 if (require.main === module) {
   const net = getLocalNetworkInfo();
-  app.listen(PORT, '0.0.0.0', () => {
+  const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`====================================================`);
     console.log(`🚀 UrbanTree Backend Server (Host 0.0.0.0, Port ${PORT})`);
     console.log(`💻 Trên máy tính (PC):  http://localhost:${PORT}`);
@@ -202,6 +204,35 @@ if (require.main === module) {
     // Khởi động Durable Persistent Worker phục hồi các job pending sau restart
     blockchainQueueService.startWorker();
   });
+
+  // AUD-008: Graceful shutdown khi nhận SIGTERM / SIGINT
+  let shuttingDown = false;
+  const gracefulShutdown = async (signal) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`\n🛑 [${signal}] Đang thực hiện graceful shutdown...`);
+    const forceTimer = setTimeout(() => {
+      console.warn('⚠️ Graceful shutdown timeout (5s), forcing exit.');
+      process.exit(1);
+    }, 5000);
+    if (typeof forceTimer.unref === 'function') forceTimer.unref();
+
+    try {
+      await new Promise((resolve) => server.close(() => resolve()));
+      await cacheService.close();
+      await dbAdapter.close();
+      clearTimeout(forceTimer);
+      console.log('✅ Đã đóng HTTP server, Cache và Database an toàn.');
+      process.exit(0);
+    } catch (err) {
+      console.error('❌ Lỗi khi graceful shutdown:', err.message);
+      clearTimeout(forceTimer);
+      process.exit(1);
+    }
+  };
+
+  process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+  process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 }
 
 module.exports = app;

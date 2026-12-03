@@ -1,7 +1,9 @@
 const Incident = require('../models/Incident');
 const db = require('../config/db');
+const dbAdapter = require('../config/dbAdapter');
 const sseService = require('../services/sseService');
 const notificationService = require('../services/notificationService');
+const cacheService = require('../services/cacheService');
 
 /**
  * 🔒 BẢO VỆ THÔNG TIN CÁ NHÂN (UT-004 PII PROTECTION)
@@ -199,59 +201,52 @@ exports.reportIncident = (req, res) => {
           const distKm = calculateHaversineDistanceKm(latNum, lngNum, openItem.latitude, openItem.longitude);
           const distMeters = distKm * 1000;
 
-          // Nếu sự cố cách nhau dưới hoặc bằng 25 mét trong vòng 2 giờ -> GỘP VÀO MASTER INCIDENT
+          // Nếu sự cố cách nhau dưới hoặc bằng 25 mét trong vòng 2 giờ -> GỘP VÀO MASTER INCIDENT TRONG 1 TRANSACTION
           if (distMeters <= 25) {
-            // Tăng biến duplicate_count cho Master Ticket hiện có
             const updatedDuplicates = (openItem.duplicate_count || 0) + 1;
-            return db.run(
-              'UPDATE incidents SET duplicate_count = ? WHERE id = ?',
-              [updatedDuplicates, openItem.id],
-              (updateErr) => {
-                if (updateErr) console.error('[Incident] Lỗi cập nhật duplicate_count:', updateErr.message);
-
-                // Lưu phản ánh chi tiết vào bảng chuyên trách incident_duplicate_reports
-                db.run(
-                  `INSERT INTO incident_duplicate_reports (master_incident_id, reporter_name, reporter_phone, description, image_url, distance_meters)
-                   VALUES (?, ?, ?, ?, ?, ?)`,
-                  [
-                    openItem.id,
-                    reporter_name.trim(),
-                    reporter_phone.trim(),
-                    description.trim(),
-                    image_url || '',
-                    Math.round(distMeters * 10) / 10
-                  ],
-                  (insertErr) => {
-                    if (insertErr) console.error('[Incident] Lỗi ghi incident_duplicate_reports:', insertErr.message);
-
-                    // Ghi nhận lịch sử đính kèm phản ánh trùng vào incident_updates
-                    db.run(
-                      `INSERT INTO incident_updates (incident_id, old_status, new_status, notes, image_url)
-                       VALUES (?, 'Đang xử lý', 'Đang xử lý', ?, ?)`,
-                      [
-                        openItem.id,
-                        `[GỘP BÁO CÁO TRÙNG] Người dân ${reporter_name.trim()} (${maskPhoneNumber(reporter_phone)}) báo thêm: "${description.trim()}" (Khoảng cách ${Math.round(distMeters)}m)`,
-                        image_url || ''
-                      ],
-                      () => {
-                        // Trả về kết quả tham chiếu ĐÚNG Master Incident gốc, KHÔNG tạo ticket mới
-                        return res.status(200).json({
-                          success: true,
-                          is_duplicate: true,
-                          master_incident_id: openItem.id,
-                          master_tracking_code: openItem.tracking_code || `#${openItem.id}`,
-                          incident_id: openItem.id,
-                          tracking_code: openItem.tracking_code || `#${openItem.id}`,
-                          duplicate_count: updatedDuplicates,
-                          distance_meters: Math.round(distMeters * 10) / 10,
-                          message: `Đã tự động gộp phản ánh vào Sự Cố Gốc [${openItem.tracking_code || '#' + openItem.id}] đang được Đội cứu hộ xử lý tại khu vực này (Khoảng cách ${Math.round(distMeters)}m). Cảm ơn bạn!`
-                        });
-                      }
-                    );
-                  }
-                );
+            return dbAdapter.transaction(async (tx) => {
+              await tx.run('UPDATE incidents SET duplicate_count = ? WHERE id = ?', [updatedDuplicates, openItem.id]);
+              await tx.run(
+                `INSERT INTO incident_duplicate_reports (master_incident_id, reporter_name, reporter_phone, description, image_url, distance_meters)
+                 VALUES (?, ?, ?, ?, ?, ?)`,
+                [
+                  openItem.id,
+                  reporter_name.trim(),
+                  reporter_phone.trim(),
+                  description.trim(),
+                  image_url || '',
+                  Math.round(distMeters * 10) / 10
+                ]
+              );
+              await tx.run(
+                `INSERT INTO incident_updates (incident_id, old_status, new_status, notes, image_url)
+                 VALUES (?, 'Đang xử lý', 'Đang xử lý', ?, ?)`,
+                [
+                  openItem.id,
+                  `[GỘP BÁO CÁO TRÙNG] Người dân ${reporter_name.trim()} (${maskPhoneNumber(reporter_phone)}) báo thêm: "${description.trim()}" (Khoảng cách ${Math.round(distMeters)}m)`,
+                  image_url || ''
+                ]
+              );
+              const body = {
+                success: true,
+                is_duplicate: true,
+                master_incident_id: openItem.id,
+                master_tracking_code: openItem.tracking_code || `#${openItem.id}`,
+                incident_id: openItem.id,
+                tracking_code: openItem.tracking_code || `#${openItem.id}`,
+                duplicate_count: updatedDuplicates,
+                distance_meters: Math.round(distMeters * 10) / 10,
+                message: `Đã tự động gộp phản ánh vào Sự Cố Gốc [${openItem.tracking_code || '#' + openItem.id}] đang được Đội cứu hộ xử lý tại khu vực này (Khoảng cách ${Math.round(distMeters)}m). Cảm ơn bạn!`
+              };
+              if (typeof req.commitIdempotency === 'function') {
+                await req.commitIdempotency(tx, 200, body);
               }
-            );
+              return body;
+            }).then(async (body) => {
+                await cacheService.invalidateDashboardStats();
+                return res.status(200).json(body);
+              })
+              .catch((txErr) => res.status(500).json({ success: false, message: 'Lỗi gộp sự cố trùng', error: txErr.message }));
           }
         }
       }
@@ -263,97 +258,122 @@ exports.reportIncident = (req, res) => {
     createMasterIncident();
   }
 
-  function createMasterIncident() {
-    Incident.create(
-      {
-        tree_id: tree_id ? parseInt(tree_id) : null,
-        reporter_name: reporter_name.trim(),
-        reporter_phone: reporter_phone.trim(),
-        description: description.trim(),
-        image_url: image_url || '',
-        severity: finalSeverity,
-        status: 'Chờ xử lý',
-        latitude: !isNaN(latNum) ? latNum : null,
-        longitude: !isNaN(lngNum) ? lngNum : null,
-        address: address ? address.trim() : null
-      },
-      async (err, newIncident) => {
-        if (err) {
-          return res.status(500).json({
-            success: false,
-            message: 'Lỗi lưu thông tin tiếp nhận sự cố',
-            error: err.message
-          });
-        }
+  async function createMasterIncident() {
+    const trackingCode = `INC-${Math.floor(10000 + Math.random() * 90000)}`;
+    try {
+      const { newIncident, responseBody } = await dbAdapter.transaction(async (tx) => {
+        const ins = await tx.insertReturningId(
+          `INSERT INTO incidents (tree_id, reporter_name, reporter_phone, description, image_url, severity, status, latitude, longitude, address, tracking_code)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            tree_id ? parseInt(tree_id) : null,
+            reporter_name.trim(),
+            reporter_phone.trim(),
+            description.trim(),
+            image_url || '',
+            finalSeverity,
+            'Chờ xử lý',
+            !isNaN(latNum) ? latNum : null,
+            !isNaN(lngNum) ? lngNum : null,
+            address ? address.trim() : null,
+            trackingCode
+          ]
+        );
+        const createdRow = (await tx.get('SELECT * FROM incidents WHERE id = ?', [ins.id])) || {
+          id: ins.id,
+          tracking_code: trackingCode,
+          description: description.trim(),
+          severity: finalSeverity,
+          status: 'Chờ xử lý',
+          address: address ? address.trim() : null,
+          latitude: !isNaN(latNum) ? latNum : null,
+          longitude: !isNaN(lngNum) ? lngNum : null,
+          reporter_name: reporter_name.trim(),
+          reporter_phone: reporter_phone.trim(),
+        };
 
-        // ⚡ SSE BROADCAST (PII MINIMIZED - Tuyệt đối không đưa SĐT/Họ tên thật vào payload)
-        sseService.broadcast({
-          eventType: 'incident.created',
-          entityType: 'incident',
-          entityId: String(newIncident.id),
-          actor: { userId: 'citizen', role: 'CITIZEN' },
-          targetRoles: ['ADMIN', 'DISPATCHER'],
-          payload: {
-            id: newIncident.id,
-            trackingCode: newIncident.tracking_code,
-            description: newIncident.description,
-            severity: newIncident.severity,
-            status: newIncident.status || 'Chờ xử lý',
-            address: newIncident.address,
-            latitude: newIncident.latitude,
-            longitude: newIncident.longitude
-          }
-        });
-
-        // 🔔 PERSISTENT NOTIFICATION (Wave 3.2: Lưu thông báo phản ánh mới cho Quản trị viên)
-        let notif = null;
-        try {
-          notif = await notificationService.createNotification({
-            targetRole: 'ADMIN',
-            title: 'Phản ánh sự cố mới',
-            message: `Tiếp nhận phản ánh sự cố [${newIncident.severity || 'Khẩn cấp'}] tại ${newIncident.address || 'khu vực công cộng'}.`,
-            type: 'INCIDENT_NEW',
-            severity: newIncident.severity === 'Khẩn cấp' ? 'CRITICAL' : 'WARNING',
-            entityType: 'INCIDENT',
-            entityId: String(newIncident.id),
-            linkTab: 'incidents',
-            linkId: String(newIncident.id),
-          });
-        } catch (notifErr) {
-          console.warn('⚠️ Lỗi tạo notification sự cố:', notifErr.message);
-        }
-
-        if (notif) {
-          sseService.broadcast({
-            eventType: 'notification.pushed',
-            entityType: 'notification',
-            entityId: notif.id,
-            actor: { userId: 'citizen', role: 'CITIZEN' },
-            targetRoles: ['ADMIN', 'DISPATCHER'],
-            payload: {
-              id: notif.id,
-              title: notif.title,
-              message: notif.message,
-              type: notif.type,
-              severity: notif.severity,
-              entityType: notif.entityType,
-              entityId: notif.entityId,
-              linkTab: notif.linkTab,
-              linkId: notif.linkId,
-              createdAt: notif.createdAt,
-            }
-          });
-        }
-
-        res.status(201).json({
+        const body = {
           success: true,
           is_duplicate: false,
           message: 'Tiếp nhận phản ánh thành công. Đội cứu hộ đang điều phối.',
-          incident_id: newIncident.id,
-          data: sanitizeIncidentForRole(newIncident, 'CITIZEN')
+          incident_id: createdRow.id,
+          data: sanitizeIncidentForRole(createdRow, 'CITIZEN')
+        };
+
+        if (typeof req.commitIdempotency === 'function') {
+          await req.commitIdempotency(tx, 201, body);
+        }
+
+        return { newIncident: createdRow, responseBody: body };
+      });
+
+      // ⚡ SSE BROADCAST & CACHE INVALIDATION (CHỈ SAU KHI TRANSACTION COMMIT)
+      await cacheService.invalidateDashboardStats();
+      sseService.broadcast({
+        eventType: 'incident.created',
+        entityType: 'incident',
+        entityId: String(newIncident.id),
+        actor: { userId: 'citizen', role: 'CITIZEN' },
+        targetRoles: ['ADMIN', 'DISPATCHER'],
+        payload: {
+          id: newIncident.id,
+          trackingCode: newIncident.tracking_code,
+          description: newIncident.description,
+          severity: newIncident.severity,
+          status: newIncident.status || 'Chờ xử lý',
+          address: newIncident.address,
+          latitude: newIncident.latitude,
+          longitude: newIncident.longitude
+        }
+      });
+
+      let notif = null;
+      try {
+        notif = await notificationService.createNotification({
+          targetRole: 'ADMIN',
+          title: 'Phản ánh sự cố mới',
+          message: `Tiếp nhận phản ánh sự cố [${newIncident.severity || 'Khẩn cấp'}] tại ${newIncident.address || 'khu vực công cộng'}.`,
+          type: 'INCIDENT_NEW',
+          severity: newIncident.severity === 'Khẩn cấp' ? 'CRITICAL' : 'WARNING',
+          entityType: 'INCIDENT',
+          entityId: String(newIncident.id),
+          linkTab: 'incidents',
+          linkId: String(newIncident.id),
+        });
+      } catch (notifErr) {
+        console.warn('⚠️ Lỗi tạo notification sự cố:', notifErr.message);
+      }
+
+      if (notif) {
+        sseService.broadcast({
+          eventType: 'notification.pushed',
+          entityType: 'notification',
+          entityId: notif.id,
+          actor: { userId: 'citizen', role: 'CITIZEN' },
+          targetRoles: ['ADMIN', 'DISPATCHER'],
+          payload: {
+            id: notif.id,
+            title: notif.title,
+            message: notif.message,
+            type: notif.type,
+            severity: notif.severity,
+            entityType: notif.entityType,
+            entityId: notif.entityId,
+            linkTab: notif.linkTab,
+            linkId: notif.linkId,
+            createdAt: notif.createdAt,
+          }
         });
       }
-    );
+
+      return res.status(201).json(responseBody);
+    } catch (err) {
+      return res.status(500).json({
+        success: false,
+        message: 'Lỗi lưu thông tin tiếp nhận sự cố',
+        error: err.message
+      });
+    }
   }
 };
 
@@ -457,6 +477,8 @@ exports.updateIncidentStatus = (req, res) => {
         [id, (req.user && req.user.id) ? req.user.id : null, currentStatus, normalizedStatus, `Chuyển trạng thái sự cố từ "${currentStatus}" sang "${normalizedStatus}"`],
         () => {}
       );
+
+      await cacheService.invalidateDashboardStats();
 
       // ⚡ SSE BROADCAST (Phát sự kiện cập nhật trạng thái sự cố)
       sseService.broadcast({

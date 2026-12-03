@@ -1,8 +1,9 @@
 const QRCode = require('qrcode');
 const Tree = require('../models/Tree');
-const db = require('../config/db');
+const dbAdapter = require('../config/dbAdapter');
 const hashService = require('../services/hashService');
 const blockchainClient = require('../services/blockchainClient');
+const cacheService = require('../services/cacheService');
 
 /**
  * 1. Lấy danh sách cây xanh (Hỗ trợ phân trang, lấy toàn bộ all=true và bộ lọc)
@@ -177,79 +178,90 @@ exports.createTree = async (req, res) => {
     };
     const dataHash = hashService.hashTreeProfile(treeProfileData);
 
-    // 4. Lưu bản ghi cây xanh vào SQLite
-    Tree.create(
-      {
-        tree_code: actualCode,
-        tree_type_id: tree_type_id || null,
-        species: actualSpecies,
-        location_name: actualLocation,
-        address: address || actualLocation,
-        latitude: actualLat,
-        longitude: actualLng,
-        planted_date: actualPlantedDate,
-        height_meter: height_meter || null,
-        diameter_cm: diameter_cm || null,
-        health_status: health_status || 'Tốt',
-        status: status || 'ACTIVE',
-        qr_code_url: qrCodeUrl,
-        image_url: image_url || null,
-        data_hash: dataHash
-      },
-      async (err, newTree) => {
-        if (err) {
-          return res.status(500).json({
-            success: false,
-            message: 'Lỗi thêm cây vào database (có thể mã cây đã tồn tại hoặc vi phạm CHECK constraint)',
-            error: err.message
-          });
-        }
+    // 4. Neo Blockchain trước (không giữ DB transaction khi chờ EVM)
+    let blockchainResult = null;
+    let bcAuditParams = null;
+    try {
+      const anchorResult = await blockchainClient.anchor(actualCode, 'TREE_PROFILE', dataHash);
+      blockchainResult = {
+        anchored: true,
+        status: 'CONFIRMED',
+        txHash: anchorResult.txHash,
+        blockNumber: anchorResult.blockNumber,
+        gasUsed: anchorResult.gasUsed,
+        recorder: anchorResult.recorder
+      };
+      bcAuditParams = { confirmed: true, anchorResult };
+    } catch (bcErr) {
+      blockchainResult = {
+        anchored: false,
+        status: 'PENDING',
+        message: 'Không thể kết nối EVM hoặc bản ghi đã neo: ' + bcErr.message
+      };
+      bcAuditParams = { confirmed: false, errorMsg: bcErr.message };
+    }
 
-        // 5. Tự động gọi sang Cổng Blockchain để neo mã băm SHA-256 (Nhiệm vụ 3 trong bàn giao)
-        let blockchainResult = null;
-        try {
-          const anchorResult = await blockchainClient.anchor(actualCode, 'TREE_PROFILE', dataHash);
-          blockchainResult = {
-            anchored: true,
-            status: 'CONFIRMED',
-            txHash: anchorResult.txHash,
-            blockNumber: anchorResult.blockNumber,
-            gasUsed: anchorResult.gasUsed,
-            recorder: anchorResult.recorder
-          };
+    // 5. Lưu cây + blockchain_audits + idempotency COMPLETED nguyên tử trong 1 transaction
+    const responseBody = await dbAdapter.transaction(async (tx) => {
+      const ins = await tx.insertReturningId(
+        `INSERT INTO trees (
+          tree_code, tree_type_id, species, location_name, address,
+          latitude, longitude, planted_date, height_meter, diameter_cm,
+          health_status, status, qr_code_url, image_url, data_hash
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          actualCode,
+          tree_type_id || null,
+          actualSpecies,
+          actualLocation,
+          address || actualLocation,
+          actualLat,
+          actualLng,
+          actualPlantedDate,
+          height_meter || null,
+          diameter_cm || null,
+          health_status || 'Tốt',
+          status || 'ACTIVE',
+          qrCodeUrl,
+          image_url || null,
+          dataHash
+        ]
+      );
 
-          // Lưu vết vào bảng kiểm toán blockchain_audits
-          db.run(
-            `INSERT INTO blockchain_audits (record_type, record_id, data_hash, tx_hash, block_number, recorder_address, status, confirmed_at)
-             VALUES (?, ?, ?, ?, ?, ?, 'CONFIRMED', CURRENT_TIMESTAMP)`,
-            ['TREE_PROFILE', actualCode, dataHash, anchorResult.txHash, anchorResult.blockNumber, anchorResult.recorder]
-          );
-        } catch (bcErr) {
-          // Xử lý mềm nếu Blockchain node chưa bật hoặc đã neo trước đó
-          blockchainResult = {
-            anchored: false,
-            status: 'PENDING',
-            message: 'Không thể kết nối EVM hoặc bản ghi đã neo: ' + bcErr.message
-          };
-
-          db.run(
-            `INSERT INTO blockchain_audits (record_type, record_id, data_hash, status, last_error)
-             VALUES (?, ?, ?, 'PENDING', ?)`,
-            ['TREE_PROFILE', actualCode, dataHash, bcErr.message]
-          );
-        }
-
-        res.status(201).json({
-          success: true,
-          message: 'Thêm mới cây xanh, tự sinh mã QR và neo Blockchain thành công',
-          data: {
-            ...newTree,
-            data_hash: dataHash
-          },
-          blockchain: blockchainResult
-        });
+      if (bcAuditParams.confirmed) {
+        const ar = bcAuditParams.anchorResult;
+        await tx.run(
+          `INSERT INTO blockchain_audits (record_type, record_id, data_hash, tx_hash, block_number, recorder_address, status, confirmed_at)
+           VALUES (?, ?, ?, ?, ?, ?, 'CONFIRMED', CURRENT_TIMESTAMP)`,
+          ['TREE_PROFILE', actualCode, dataHash, ar.txHash, ar.blockNumber, ar.recorder]
+        );
+      } else {
+        await tx.run(
+          `INSERT INTO blockchain_audits (record_type, record_id, data_hash, status, last_error)
+           VALUES (?, ?, ?, 'PENDING', ?)`,
+          ['TREE_PROFILE', actualCode, dataHash, bcAuditParams.errorMsg]
+        );
       }
-    );
+
+      const newTree = await tx.get('SELECT * FROM trees WHERE id = ?', [ins.id]);
+      const body = {
+        success: true,
+        message: 'Thêm mới cây xanh, tự sinh mã QR và neo Blockchain thành công',
+        data: {
+          ...(newTree || { id: ins.id, tree_code: actualCode }),
+          data_hash: dataHash
+        },
+        blockchain: blockchainResult
+      };
+
+      if (typeof req.commitIdempotency === 'function') {
+        await req.commitIdempotency(tx, 201, body);
+      }
+      return body;
+    });
+
+    await cacheService.invalidateDashboardStats();
+    return res.status(201).json(responseBody);
   } catch (error) {
     res.status(500).json({
       success: false,
@@ -260,63 +272,47 @@ exports.createTree = async (req, res) => {
 };
 
 /**
- * 4.1. Thêm hàng loạt cây xanh (Bulk Insert với SQLite Transaction hiệu năng cao)
+ * 4.1. Thêm hàng loạt cây xanh (Bulk Insert với dbAdapter.transaction)
  * Endpoint: POST /api/trees/bulk
  */
-exports.createTreesBulk = (req, res) => {
+exports.createTreesBulk = async (req, res) => {
   const { trees } = req.body;
   if (!Array.isArray(trees) || trees.length === 0) {
     return res.status(400).json({ success: false, message: 'Danh sách cây rỗng' });
   }
 
-  db.serialize(() => {
-    db.run('BEGIN TRANSACTION');
-    const stmt = db.prepare(`
-      INSERT OR REPLACE INTO trees (
-        tree_code, tree_type_id, species, location_name, address,
-        latitude, longitude, planted_date, height_meter, diameter_cm,
-        health_status, status, data_hash
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
+  try {
+    const count = await dbAdapter.transaction(async (tx) => {
+      let inserted = 0;
+      for (const t of trees) {
+        const code = t.publicCode || t.tree_code || `CT-${Date.now()}-${inserted}`;
+        const species = t.displayName || t.species || 'Cây Xanh Đô Thị';
+        const address = t.address || t.location_name || 'Ninh Kiều, Cần Thơ';
+        const lat = parseFloat(t.latitude) || 10.034;
+        const lng = parseFloat(t.longitude) || 105.787;
+        const plantedDate = t.plantedAt || t.planted_date || '2023-01-01';
+        const height = t.heightM || t.height_meter || 8;
+        const diameter = t.diameterCm || t.diameter_cm || 25;
+        const health = t.healthStatus === 'GOOD' ? 'Tốt' : t.healthStatus === 'CRITICAL' ? 'Nguy hiểm' : 'Tốt';
 
-    let inserted = 0;
-    for (const t of trees) {
-      const code = t.publicCode || t.tree_code || `CT-${Date.now()}-${inserted}`;
-      const species = t.displayName || t.species || 'Cây Xanh Đô Thị';
-      const address = t.address || t.location_name || 'Ninh Kiều, Cần Thơ';
-      const lat = parseFloat(t.latitude) || 10.034;
-      const lng = parseFloat(t.longitude) || 105.787;
-      const plantedDate = t.plantedAt || t.planted_date || '2023-01-01';
-      const height = t.heightM || t.height_meter || 8;
-      const diameter = t.diameterCm || t.diameter_cm || 25;
-      const health = t.healthStatus === 'GOOD' ? 'Tốt' : t.healthStatus === 'CRITICAL' ? 'Nguy hiểm' : 'Tốt';
-
-      stmt.run(
-        code,
-        1,
-        species,
-        address,
-        address,
-        lat,
-        lng,
-        plantedDate,
-        height,
-        diameter,
-        health,
-        'ACTIVE',
-        t.payloadHash || null
-      );
-      inserted++;
-    }
-
-    stmt.finalize();
-    db.run('COMMIT', (err) => {
-      if (err) {
-        return res.status(500).json({ success: false, message: 'Lỗi commit bulk insert', error: err.message });
+        await tx.run(
+          `INSERT OR REPLACE INTO trees (
+            tree_code, tree_type_id, species, location_name, address,
+            latitude, longitude, planted_date, height_meter, diameter_cm,
+            health_status, status, data_hash
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [code, 1, species, address, address, lat, lng, plantedDate, height, diameter, health, 'ACTIVE', t.payloadHash || null]
+        );
+        inserted++;
       }
-      res.json({ success: true, message: `Đã lưu vĩnh viễn ${inserted} cây vào SQLite Server`, count: inserted });
+      return inserted;
     });
-  });
+
+    await cacheService.invalidateDashboardStats();
+    res.json({ success: true, message: `Đã lưu vĩnh viễn ${count} cây vào SQLite Server`, count });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Lỗi commit bulk insert', error: err.message });
+  }
 };
 
 /**
@@ -411,63 +407,97 @@ exports.generateQrCode = (req, res) => {
  * 6. Cập nhật thông tin cây xanh
  * Endpoint: PUT /api/trees/:id
  */
-exports.updateTree = (req, res) => {
+exports.updateTree = async (req, res) => {
   const { id } = req.params;
-  const db = require('../config/db');
   const rawBaseVersion = req.body.base_version ?? req.headers['x-base-version'];
+  const {
+    tree_type_id, species, location_name, address, latitude, longitude,
+    planted_date, height_meter, diameter_cm, health_status, status,
+    qr_code_url, image_url, data_hash
+  } = req.body;
 
-  const performUpdate = () => {
-    Tree.update(id, req.body, (err, result) => {
-      if (err) {
-        return res.status(500).json({
-          success: false,
-          message: 'Lỗi cập nhật cây xanh',
-          error: err.message
-        });
+  try {
+    const hasBaseVersion = rawBaseVersion !== undefined && rawBaseVersion !== null && rawBaseVersion !== '';
+    const requestedBaseVersion = hasBaseVersion ? Number(rawBaseVersion) : null;
+    const enforceVersion = hasBaseVersion && Number.isFinite(requestedBaseVersion);
+
+    const result = await dbAdapter.transaction(async (tx) => {
+      const whereClause = enforceVersion
+        ? 'WHERE (id = ? OR tree_code = ?) AND COALESCE(version, 1) = ?'
+        : 'WHERE id = ? OR tree_code = ?';
+
+      const params = [
+        tree_type_id ?? null, species ?? null, location_name ?? null, address ?? null,
+        latitude ?? null, longitude ?? null, planted_date ?? null, height_meter ?? null,
+        diameter_cm ?? null, health_status ?? null, status ?? null, qr_code_url ?? null,
+        image_url ?? null, data_hash ?? null, id, id
+      ];
+      if (enforceVersion) {
+        params.push(requestedBaseVersion);
       }
 
-      if (result.changes === 0) {
-        return res.status(404).json({
-          success: false,
-          message: 'Không tìm thấy cây cần cập nhật'
-        });
+      const upd = await tx.run(
+        `UPDATE trees
+         SET tree_type_id = COALESCE(?, tree_type_id),
+             species = COALESCE(?, species),
+             location_name = COALESCE(?, location_name),
+             address = COALESCE(?, address),
+             latitude = COALESCE(?, latitude),
+             longitude = COALESCE(?, longitude),
+             planted_date = COALESCE(?, planted_date),
+             height_meter = COALESCE(?, height_meter),
+             diameter_cm = COALESCE(?, diameter_cm),
+             health_status = COALESCE(?, health_status),
+             status = COALESCE(?, status),
+             qr_code_url = COALESCE(?, qr_code_url),
+             image_url = COALESCE(?, image_url),
+             data_hash = COALESCE(?, data_hash),
+             version = COALESCE(version, 1) + 1,
+             updated_at = CURRENT_TIMESTAMP
+         ${whereClause}`,
+        params
+      );
+
+      if (upd.changes === 0) {
+        const existing = await tx.get(
+          'SELECT id, tree_code, health_status, COALESCE(version, 1) AS version FROM trees WHERE id = ? OR tree_code = ?',
+          [id, id]
+        );
+        if (!existing) {
+          return { status: 404, body: { success: false, message: 'Không tìm thấy cây cần cập nhật' } };
+        }
+        if (enforceVersion) {
+          const currentVersion = Number(existing.version || 1);
+          return {
+            status: 409,
+            body: {
+              success: false,
+              conflict: true,
+              entityType: 'TREE',
+              entityId: id,
+              baseVersion: requestedBaseVersion,
+              currentVersion,
+              message: `Phát hiện xung đột phiên bản cây (Base v${requestedBaseVersion} != Server v${currentVersion}).`,
+              currentData: existing,
+            }
+          };
+        }
+        return { status: 404, body: { success: false, message: 'Không tìm thấy cây cần cập nhật' } };
       }
 
-      db.run('UPDATE trees SET version = COALESCE(version, 1) + 1 WHERE id = ? OR tree_code = ?', [id, id], () => {
-        res.json({
-          success: true,
-          message: 'Cập nhật thông tin cây xanh thành công'
-        });
-      });
+      const body = { success: true, message: 'Cập nhật thông tin cây xanh thành công' };
+      if (typeof req.commitIdempotency === 'function') {
+        await req.commitIdempotency(tx, 200, body);
+      }
+      return { status: 200, body };
     });
-  };
 
-  if (rawBaseVersion !== undefined && rawBaseVersion !== null && rawBaseVersion !== '') {
-    db.get('SELECT id, tree_code, health_status, COALESCE(version, 1) AS version FROM trees WHERE id = ? OR tree_code = ?', [id, id], (err, row) => {
-      if (err) {
-        return res.status(500).json({ success: false, message: 'Lỗi kiểm tra phiên bản cây', error: err.message });
-      }
-      if (!row) {
-        return res.status(404).json({ success: false, message: 'Không tìm thấy cây cần cập nhật' });
-      }
-      const requestedBaseVersion = Number(rawBaseVersion);
-      const currentVersion = Number(row.version || 1);
-      if (Number.isFinite(requestedBaseVersion) && requestedBaseVersion !== currentVersion) {
-        return res.status(409).json({
-          success: false,
-          conflict: true,
-          entityType: 'TREE',
-          entityId: id,
-          baseVersion: requestedBaseVersion,
-          currentVersion,
-          message: `Phát hiện xung đột phiên bản cây (Base v${requestedBaseVersion} != Server v${currentVersion}).`,
-          currentData: row,
-        });
-      }
-      performUpdate();
-    });
-  } else {
-    performUpdate();
+    if (result.status === 200) {
+      await cacheService.invalidateDashboardStats();
+    }
+    return res.status(result.status).json(result.body);
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Lỗi cập nhật cây xanh', error: err.message });
   }
 };
 
@@ -479,7 +509,7 @@ exports.deleteTree = (req, res) => {
   const { id } = req.params;
   const { permitNumber, fellingReason, approvedByOfficer } = req.body || {};
 
-  const onDone = (err, result) => {
+  const onDone = async (err, result) => {
     if (err) {
       return res.status(500).json({
         success: false,
@@ -495,6 +525,7 @@ exports.deleteTree = (req, res) => {
       });
     }
 
+    await cacheService.invalidateDashboardStats();
     res.json({
       success: true,
       message: 'Cây đã được chuyển sang trạng thái REMOVED (Lưu trữ hồ sơ đốn hạ, bảo toàn chứng cứ số)'

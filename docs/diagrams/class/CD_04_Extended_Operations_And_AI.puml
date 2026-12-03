@@ -1,0 +1,156 @@
+@startuml CD_04_Extended_Operations_And_AI
+left to right direction
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam roundcorner 8
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 11
+skinparam classAttributeIconSize 0
+skinparam nodesep 25
+skinparam ranksep 45
+
+title SƠ ĐỒ LỚP CHI TIẾT — VẬN HÀNH MỞ RỘNG (WORK ORDER, CAMPAIGN & GEMINI AI)
+
+package "Enums (src/types)" as PkgExtEnums #F8FAFC {
+    enum WorkOrderType {
+        PLANNED_MAINTENANCE
+        PRUNING
+        INCIDENT_RESPONSE
+        EMERGENCY_RESPONSE
+        SPECIAL_CAMPAIGN
+    }
+    enum WorkOrderPriority {
+        LOW
+        MEDIUM
+        HIGH
+        CRITICAL
+    }
+    enum WorkOrderWorkflowStatus {
+        DRAFT
+        PLANNED
+        ASSIGNED
+        IN_PROGRESS
+        VERIFIED
+        CLOSED
+    }
+    enum CampaignStatus {
+        DETECTED
+        ACTIVE
+        IN_PROGRESS
+        RESOLVED
+        CLOSED
+    }
+    enum EquipmentStatus {
+        AVAILABLE
+        IN_USE
+        MAINTENANCE
+        OUT_OF_SERVICE
+    }
+}
+
+package "Domain Interfaces (src/types)" as PkgExtDomain #F8FAFC {
+    class Department <<Interface>> {
+        + id: string
+        + code: string
+        + name: string
+        + status: string
+    }
+    class OperationalZone <<Interface>> {
+        + id: string
+        + code: string
+        + name: string
+        + district: string
+    }
+    class Route <<Interface>> {
+        + id: string
+        + zoneId: string
+        + code: string
+        + name: string
+        + totalTreesCount: number
+    }
+    class Team <<Interface>> {
+        + id: string
+        + departmentId?: string
+        + code: string
+        + name: string
+        + capabilities: CapabilityType[]
+        + currentStatus: string
+    }
+    class Equipment <<Interface>> {
+        + id: string
+        + code: string
+        + name: string
+        + type: EquipmentType
+        + status: EquipmentStatus
+    }
+    class WorkOrder <<Interface>> {
+        + id: string
+        + code: string
+        + title: string
+        + type: WorkOrderType
+        + priority: WorkOrderPriority
+        + status: WorkOrderWorkflowStatus
+        + slaStatus: WorkOrderSLAStatus
+        + assignedTeamId?: string
+        + progressPercent: number
+    }
+    class WorkOrderItem <<Interface>> {
+        + id: string
+        + workOrderId: string
+        + treeId: string
+        + sequence: number
+        + status: ItemExecutionStatus
+    }
+    class WorkOrderHistory <<Interface>> {
+        + id: string
+        + workOrderId: string
+        + actorUserId: string
+        + previousState: WorkOrderWorkflowStatus
+        + newState: WorkOrderWorkflowStatus
+    }
+    class StormCampaign <<Interface>> {
+        + id: string
+        + code: string
+        + name: string
+        + status: CampaignStatus
+        + totalDetectedTrees: number
+    }
+}
+
+package "Backend Implementation (Operations & AI)" #EFF6FF {
+    class workOrderController <<Controller>> {
+        + getAllWorkOrders(req, res)
+        + createWorkOrder(req, res)
+        + assignTeamAndEquipment(req, res)
+        + updateWorkOrderStatus(req, res)
+        + updateChecklistItem(req, res)
+        + verifyWorkOrder(req, res)
+        + createEmergencyStormOrders(req, res)
+        + runAutoScheduleOrders(req, res)
+    }
+    class aiController <<Controller>> {
+        + getTreeHealthAssessment(req, res)
+        + getClimateMatchRecommendations(req, res)
+        + getTreeRiskPrediction(req, res)
+        + getTreeCarePlan(req, res)
+    }
+    class geminiAiService <<Service>> {
+        + assessTreeHealth(...)
+        + predictRisk(...)
+        + recommendCarePlan(...)
+    }
+    class dbAdapter <<Adapter>>
+}
+
+Department "1" o-- "0..*" Team : contains
+OperationalZone "1" o-- "0..*" Route : contains
+WorkOrder "1" *-- "0..*" WorkOrderItem : checklist
+WorkOrder "1" *-- "0..*" WorkOrderHistory : audit trail
+Team "0..1" -- "0..*" WorkOrder : assigned to
+Team "0..1" -- "0..*" Equipment : assigned to
+StormCampaign "0..1" -- "0..*" WorkOrder : groups
+
+workOrderController ..> dbAdapter
+aiController ..> geminiAiService
+
+@enduml

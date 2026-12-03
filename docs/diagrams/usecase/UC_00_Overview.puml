@@ -1,0 +1,110 @@
+@startuml UC_00_Overview
+left to right direction
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam roundcorner 10
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 12
+skinparam packageStyle rectangle
+skinparam nodesep 30
+skinparam ranksep 60
+
+skinparam actor {
+    BackgroundColor #F8FAFC
+    BorderColor #334155
+    FontColor #0F172A
+}
+
+skinparam usecase {
+    BackgroundColor #FFFFFF
+    BorderColor #475569
+    FontColor #0F172A
+}
+
+skinparam rectangle {
+    BorderColor #0F172A
+    BorderThickness 1.5
+}
+
+title SƠ ĐỒ USE CASE TỔNG QUÁT — HỆ THỐNG QUẢN LÝ CÂY XANH ĐÔ THỊ (URBANTREE)
+
+' ========a======================================================
+' TÁC NHÂN CHÍNH (PRIMARY ACTORS - BÊN TRÁI)
+' ==============================================================
+actor "Người dùng\nhệ thống" as SystemUser
+actor "Quản trị viên\n(Admin)" as Admin
+actor "Nhân viên\nhiện trường (Staff)" as Staff
+actor "Người dân\n(Resident)" as Resident
+
+Admin -up-|> SystemUser
+Staff -up-|> SystemUser
+
+' ==============================================================
+' RANH GIỚI HỆ THỐNG (SYSTEM BOUNDARY)
+' ==============================================================
+rectangle "Hệ thống Quản lý Cây xanh Đô thị UrbanTree (QR Code & Blockchain)" {
+
+    package "Core Business (Nghiệp vụ cốt lõi)" #F0FDF4 {
+        usecase "UC-01: Đăng nhập &\nXác thực tài khoản" as UC01
+        usecase "UC-10: Quản lý nhân sự &\nPhân quyền tổ đội" as UC10
+        usecase "UC-02: Quản lý cây xanh\n& Loài cây" as UC02
+        usecase "UC-03: Tra cứu cây qua\nmã QR & Bản đồ GIS" as UC03
+        usecase "UC-04: Ghi nhận & Theo dõi\nchăm sóc thực địa" as UC04
+        usecase "UC-05: Phản ánh &\nXử lý sự cố cây xanh" as UC05
+        usecase "UC-06: Bảo chứng & Xác minh\ntoàn vẹn Blockchain" as UC06
+    }
+
+    package "Extended Operations (Vận hành mở rộng)" #EFF6FF {
+        usecase "UC-07: Quản lý Lệnh công tác\n& Chiến dịch mùa bão" as UC07
+        usecase "UC-08: Đánh giá sức khỏe &\nRủi ro bằng Gemini AI" as UC08
+        usecase "UC-09.1: Xem Dashboard thống kê\n& Sinh khối CO2" as UC09_1
+        usecase "UC-09.2: Xem & Quản lý\nthông báo hệ thống" as UC09_2
+    }
+}
+
+' ==============================================================
+' HỆ THỐNG BÊN NGOÀI (EXTERNAL ACTORS - BÊN PHẢI)
+' ==============================================================
+actor "Mạng Blockchain\n(Hardhat EVM)" as Blockchain <<System>>
+actor "Dịch vụ Bản đồ\n(OpenStreetMap)" as MapService <<System>>
+actor "Google Gemini AI" as GeminiAI <<System>>
+actor "Dịch vụ OAuth &\nEmail SMTP" as AuthProvider <<System>>
+
+' ==============================================================
+' QUAN HỆ ACTOR - USE CASE
+' ==============================================================
+SystemUser --> UC01
+SystemUser --> UC09_2
+
+Admin --> UC02
+Admin --> UC10
+Admin --> UC03
+Admin --> UC04
+Admin --> UC05
+Admin --> UC06
+Admin --> UC07
+Admin --> UC08
+Admin --> UC09_1
+
+Staff --> UC02
+Staff --> UC03
+Staff --> UC04
+Staff --> UC05
+Staff --> UC07
+Staff --> UC08
+
+Resident --> UC01
+Resident --> UC03
+Resident --> UC05
+Resident --> UC06
+
+' ==============================================================
+' QUAN HỆ HỆ THỐNG NGOÀI
+' ==============================================================
+UC01 --> AuthProvider
+UC03 --> MapService
+UC04 --> Blockchain
+UC06 --> Blockchain
+UC08 --> GeminiAI
+
+@enduml

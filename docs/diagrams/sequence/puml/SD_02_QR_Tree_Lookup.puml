@@ -1,0 +1,72 @@
+@startuml SD_02_QR_Tree_Lookup
+autonumber
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam roundcorner 8
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 11
+skinparam sequenceMessageAlign center
+
+title SD_02 — QUÉT MÃ QR & TRA CỨU HỒ SƠ CÂY XANH\n<size:10>Trace ID: TR-04 | treeRoutes.js:19 → treeController.js:46-79</size>
+
+actor "Resident / Staff" as Actor
+boundary "QRScannerModal\n(UI)" as UI
+participant "treeRoutes" as Router
+participant "treeController" as Ctrl
+participant "Tree\n(Static DAO)" as DAO
+database "SQLite DB\n(trees, tree_types)" as DB
+
+Actor -> UI : Quét mã QR trên thân cây
+activate UI
+UI -> UI : processDecodedString(data) -> treeCode
+UI -> Router : GET /api/trees/:id (không yêu cầu JWT)
+activate Router
+Router -> Ctrl : getTreeById(req, res)
+activate Ctrl
+
+alt !isNaN(id)
+    Ctrl -> DAO : Tree.getById(id, cb)
+    activate DAO
+    DAO -> DB : SELECT * FROM trees LEFT JOIN tree_types WHERE trees.id = ?
+    activate DB
+    DB --> DAO : row | null
+    deactivate DB
+    DAO --> Ctrl : (err, row)
+    deactivate DAO
+    opt !err && !row
+        Ctrl -> DAO : Tree.getByCode(id, handleResult)
+        activate DAO
+        DAO -> DB : SELECT * FROM trees WHERE tree_code = ?
+        activate DB
+        DB --> DAO : row | null
+        deactivate DB
+        DAO --> Ctrl : (err, row)
+        deactivate DAO
+    end
+else id là chuỗi mã (VD: TREE-001)
+    Ctrl -> DAO : Tree.getByCode(id, handleResult)
+    activate DAO
+    DAO -> DB : SELECT * FROM trees WHERE tree_code = ?
+    activate DB
+    DB --> DAO : row | null
+    deactivate DB
+    DAO --> Ctrl : (err, row)
+    deactivate DAO
+end
+
+alt Lỗi truy vấn DB (err)
+    Ctrl --> UI : 500 Internal Server Error
+    UI --> Actor : Hiển thị lỗi kết nối
+else Không tìm thấy (!row)
+    Ctrl --> UI : 404 Not Found
+    UI --> Actor : Thông báo không tìm thấy cây
+else Tìm thấy (row)
+    Ctrl --> UI : 200 OK { success: true, data: row }
+    UI --> Actor : Hiển thị hồ sơ cây (PublicTreeModal / TreeDetailModal)
+end
+
+deactivate Ctrl
+deactivate Router
+deactivate UI
+
+@enduml

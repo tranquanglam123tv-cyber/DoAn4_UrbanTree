@@ -1,0 +1,312 @@
+@startuml UML_OVERVIEW_03_ERD
+top to bottom direction
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam roundcorner 8
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 13
+skinparam linetype ortho
+skinparam nodesep 24
+skinparam ranksep 40
+skinparam dpi 150
+
+title SƠ ĐỒ ERD TỔNG QUAN HỆ THỐNG URBANTREE \n<size:11>Nét liền: Physical FK | Nét đứt: Logical Relationship | * NOT NULL</size>
+
+' ==============================================================
+' TIER 1 (3 BẢNG)
+' ==============================================================
+entity "tree_types" as tree_types #F0FDF4 {
+    * id : INTEGER <<PK>>
+    --
+    * name : TEXT
+    scientific_name : TEXT
+    status : TEXT
+}
+
+entity "users" as users #F8FAFC {
+    * id : INTEGER <<PK>>
+    --
+    * username : TEXT <<UQ>>
+    * email : TEXT <<UQ>>
+    * role : TEXT
+}
+
+entity "departments" as departments #EFF6FF {
+    * id : TEXT <<PK>>
+    --
+    * code : TEXT <<UQ>>
+    * name : TEXT
+}
+
+tree_types -[hidden]right- users
+users -[hidden]right- departments
+
+' ==============================================================
+' TIER 2 (4 BẢNG)
+' ==============================================================
+entity "trees" as trees #F0FDF4 {
+    * id : INTEGER <<PK>>
+    --
+    * tree_code : TEXT <<UQ>>
+    # tree_type_id : INTEGER <<FK>>
+    * species : TEXT
+    health_status : TEXT
+    qr_code_url : TEXT
+    data_hash : TEXT
+}
+
+entity "notifications" as notifications #FEF2F2 {
+    * id : TEXT <<PK>>
+    --
+    # user_id : INTEGER <<FK>>
+    target_role : TEXT
+    * type : TEXT
+    * is_read : INTEGER
+}
+
+entity "teams" as teams #EFF6FF {
+    * id : TEXT <<PK>>
+    --
+    # department_id : TEXT <<FK>>
+    * code : TEXT <<UQ>>
+    * name : TEXT
+    current_status : TEXT
+}
+
+entity "operational_zones" as operational_zones #EFF6FF {
+    * id : TEXT <<PK>>
+    --
+    * code : TEXT <<UQ>>
+    * name : TEXT
+    district : TEXT
+}
+
+trees -[hidden]right- notifications
+notifications -[hidden]right- teams
+teams -[hidden]right- operational_zones
+
+' ==============================================================
+' TIER 3 (4 BẢNG)
+' ==============================================================
+entity "ai_assessments" as ai_assessments #FFF7ED {
+    * id : INTEGER <<PK>>
+    --
+    # tree_id : INTEGER <<FK>>
+    * assessment_type : TEXT
+    risk_level : TEXT
+    anchor_status : TEXT
+}
+
+entity "care_records" as care_records #ECFDF5 {
+    * id : INTEGER <<PK>>
+    --
+    care_code : TEXT <<UQ>>
+    *# tree_id : INTEGER <<FK>>
+    # staff_id : INTEGER <<FK>>
+    * action_type : TEXT
+    supersedes_record_id : INTEGER <<LOG>>
+    work_order_id : TEXT <<LOG>>
+}
+
+entity "incidents" as incidents #FFF7ED {
+    * id : INTEGER <<PK>>
+    --
+    tracking_code : TEXT <<UQ>>
+    # tree_id : INTEGER <<FK>>
+    # assigned_staff_id : INTEGER <<FK>>
+    * severity : TEXT
+    * status : TEXT
+    master_incident_id : INTEGER <<LOG>>
+    work_order_id : TEXT <<LOG>>
+}
+
+entity "routes" as routes #EFF6FF {
+    * id : TEXT <<PK>>
+    --
+    # zone_id : TEXT <<FK>>
+    * code : TEXT <<UQ>>
+    * name : TEXT
+}
+
+ai_assessments -[hidden]right- care_records
+care_records -[hidden]right- incidents
+incidents -[hidden]right- routes
+
+' ==============================================================
+' TIER 4 (4 BẢNG)
+' ==============================================================
+entity "blockchain_anchor_jobs" as blockchain_anchor_jobs #FAF5FF {
+    * id : INTEGER <<PK>>
+    --
+    * entity_type : TEXT
+    * entity_id : TEXT <<LOG>>
+    * payload_hash : TEXT
+    * status : TEXT
+}
+
+entity "blockchain_audits" as blockchain_audits #FAF5FF {
+    * id : INTEGER <<PK>>
+    --
+    * record_type : TEXT
+    * record_id : TEXT <<LOG>>
+    * data_hash : TEXT
+    tx_hash : TEXT
+    status : TEXT
+}
+
+entity "work_orders" as work_orders #EFF6FF {
+    * id : TEXT <<PK>>
+    --
+    * code : TEXT <<UQ>>
+    zone_id : TEXT <<LOG>>
+    route_id : TEXT <<LOG>>
+    incident_id : TEXT <<LOG>>
+    assigned_team_id : TEXT <<LOG>>
+    campaign_id : TEXT <<LOG>>
+    * status : TEXT
+    version : INTEGER
+}
+
+entity "maintenance_rules" as maintenance_rules #EFF6FF {
+    * id : TEXT <<PK>>
+    --
+    * code : TEXT <<UQ>>
+    route_id : TEXT <<LOG>>
+    * task_type : TEXT
+    interval_days : INTEGER
+}
+
+blockchain_anchor_jobs -[hidden]right- blockchain_audits
+blockchain_audits -[hidden]right- work_orders
+work_orders -[hidden]right- maintenance_rules
+
+' ==============================================================
+' TIER 5 (4 BẢNG)
+' ==============================================================
+entity "incident_updates" as incident_updates #FFF7ED {
+    * id : INTEGER <<PK>>
+    --
+    *# incident_id : INTEGER <<FK>>
+    # actor_id : INTEGER <<FK -> users>>
+    * new_status : TEXT
+}
+
+entity "incident_duplicate_reports" as incident_duplicate_reports #FFF7ED {
+    * id : INTEGER <<PK>>
+    --
+    *# master_incident_id : INTEGER <<FK>>
+    distance_meters : REAL
+}
+
+entity "work_order_items" as work_order_items #EFF6FF {
+    * id : TEXT <<PK>>
+    --
+    *# work_order_id : TEXT <<FK>>
+    * tree_id : TEXT <<LOG>>
+    status : TEXT
+    version : INTEGER
+}
+
+entity "work_order_history" as work_order_history #EFF6FF {
+    * id : TEXT <<PK>>
+    --
+    *# work_order_id : TEXT <<FK>>
+    previous_status : TEXT
+    new_status : TEXT
+}
+
+incident_updates -[hidden]right- incident_duplicate_reports
+incident_duplicate_reports -[hidden]right- work_order_items
+work_order_items -[hidden]right- work_order_history
+
+' ==============================================================
+' TIER 6 (2 BẢNG)
+' ==============================================================
+entity "campaigns" as campaigns #EFF6FF {
+    * id : TEXT <<PK>>
+    --
+    * code : TEXT <<UQ>>
+    * name : TEXT
+    * status : TEXT
+}
+
+entity "equipment" as equipment #EFF6FF {
+    * id : TEXT <<PK>>
+    --
+    * code : TEXT <<UQ>>
+    assigned_team_id : TEXT <<LOG>>
+    current_work_order_id : TEXT <<LOG>>
+    status : TEXT
+}
+
+work_order_items -[hidden]down- campaigns
+campaigns -[hidden]right- equipment
+
+' ==============================================================
+' TIER 7 (3 BẢNG KỸ THUẬT)
+' ==============================================================
+entity "otp_codes" as otp_codes #F8FAFC {
+    * id : INTEGER <<PK>>
+    --
+    * email : TEXT
+    * code : TEXT
+    is_used : INTEGER
+}
+
+entity "idempotency_keys" as idempotency_keys #FEF2F2 {
+    * key : TEXT <<PK>>
+    --
+    * method : TEXT
+    * path : TEXT
+    * status_code : INTEGER
+}
+
+entity "blockchain_anchor_queue\n<<LEGACY / UNUSED>>" as blockchain_anchor_queue #F8FAFC {
+    * id : TEXT <<PK>>
+    --
+    * payload_type : TEXT
+    * payload_id : TEXT
+    status : TEXT
+}
+
+campaigns -[hidden]down- otp_codes
+otp_codes -[hidden]right- idempotency_keys
+idempotency_keys -[hidden]right- blockchain_anchor_queue
+
+' ==============================================================
+' PHYSICAL FOREIGN KEYS (NÉT LIỀN)
+' ==============================================================
+tree_types |o--o{ trees : "tree_type_id"
+trees ||--o{ ai_assessments : "tree_id"
+trees ||--o{ care_records : "tree_id"
+trees |o--o{ incidents : "tree_id"
+users |o--o{ notifications : "user_id"
+users |o--o{ care_records : "staff_id"
+users |o--o{ incidents : "assigned_staff_id"
+incidents ||--o{ incident_updates : "incident_id"
+incidents ||--o{ incident_duplicate_reports : "master_incident_id"
+departments |o--o{ teams : "department_id"
+operational_zones |o--o{ routes : "zone_id"
+work_orders ||--o{ work_order_items : "work_order_id"
+work_orders ||--o{ work_order_history : "work_order_id"
+
+' ==============================================================
+' LOGICAL RELATIONSHIPS (NÉT ĐỨT)
+' ==============================================================
+care_records |o..o{ care_records
+incidents |o..o{ incidents
+routes |o..o{ maintenance_rules : "route_id"
+routes |o..o{ work_orders : "route_id"
+teams |o..o{ work_orders : "assigned_team"
+incidents |o..o{ work_orders : "incident_id / wo_id"
+work_orders |o..o{ equipment : "current_wo"
+care_records |o..o{ blockchain_audits : "CARE_LOG"
+ai_assessments |o..o{ blockchain_anchor_jobs : "entity_id"
+
+note bottom of blockchain_anchor_queue
+  <b>GAP-DB-01:</b> integrity_anchors thiếu DDL ở db.js (chỉ có ở Postgres).
+  <b>Tham chiếu phụ:</b> actor_id→users; work_order_items.tree_id→trees;
+  work_orders.zone_id/campaign_id; equipment.assigned_team_id→teams.
+end note
+
+@enduml

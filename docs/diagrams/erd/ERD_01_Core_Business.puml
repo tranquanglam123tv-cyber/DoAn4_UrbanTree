@@ -1,0 +1,162 @@
+@startuml ERD_01_Core_Business
+left to right direction
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam roundcorner 8
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 11
+skinparam nodesep 45
+skinparam ranksep 85
+
+title SƠ ĐỒ ERD CHI TIẾT — NHÓM CORE BUSINESS (7 BẢNG SQLITE 3)
+
+entity "users" as users #F0FDF4 {
+    * id : INTEGER <<PK, AUTOINCREMENT>>
+    --
+    * username : TEXT <<UNIQUE, NOT NULL>>
+    * email : TEXT <<UNIQUE, NOT NULL>>
+    password_hash : TEXT
+    * full_name : TEXT <<NOT NULL>>
+    phone : TEXT
+    * role : TEXT <<NOT NULL, CHECK('ADMIN'|'STAFF'|'CITIZEN')>>
+    status : TEXT <<DEFAULT 'ACTIVE', CHECK('ACTIVE'|'INACTIVE')>>
+    google_id : TEXT
+    avatar_url : TEXT
+    created_at : DATETIME <<DEFAULT CURRENT_TIMESTAMP>>
+    updated_at : DATETIME <<DEFAULT CURRENT_TIMESTAMP>>
+}
+
+entity "tree_types" as tree_types #F0FDF4 {
+    * id : INTEGER <<PK, AUTOINCREMENT>>
+    --
+    * name : TEXT <<NOT NULL>>
+    scientific_name : TEXT
+    description : TEXT
+    care_guide : TEXT
+    status : TEXT <<DEFAULT 'ACTIVE', CHECK('ACTIVE'|'INACTIVE')>>
+    created_at : DATETIME <<DEFAULT CURRENT_TIMESTAMP>>
+}
+
+entity "trees" as trees #F0FDF4 {
+    * id : INTEGER <<PK, AUTOINCREMENT>>
+    --
+    * tree_code : TEXT <<UNIQUE, NOT NULL, IDX>>
+    # tree_type_id : INTEGER <<FK, NULLABLE>>
+    * species : TEXT <<NOT NULL>>
+    * location_name : TEXT <<NOT NULL>>
+    address : TEXT
+    * latitude : REAL <<NOT NULL>>
+    * longitude : REAL <<NOT NULL>>
+    * planted_date : TEXT <<NOT NULL>>
+    height_meter : REAL
+    diameter_cm : REAL
+    health_status : TEXT <<DEFAULT 'Tốt', CHECK>>
+    status : TEXT <<DEFAULT 'ACTIVE', CHECK('ACTIVE'|'INACTIVE'|'REMOVED')>>
+    qr_code_url : TEXT
+    image_url : TEXT
+    data_hash : TEXT
+    felling_permit_no : TEXT
+    felling_reason : TEXT
+    approved_by : TEXT
+    felled_at : DATETIME
+    version : INTEGER <<DEFAULT 1>>
+    created_at : DATETIME <<DEFAULT CURRENT_TIMESTAMP>>
+    updated_at : DATETIME <<DEFAULT CURRENT_TIMESTAMP>>
+}
+
+entity "care_records" as care_records #F0FDF4 {
+    * id : INTEGER <<PK, AUTOINCREMENT>>
+    --
+    care_code : TEXT <<UNIQUE>>
+    *# tree_id : INTEGER <<FK, NOT NULL>>
+    # staff_id : INTEGER <<FK, NULLABLE>>
+    * caretaker_name : TEXT <<NOT NULL>>
+    * action_type : TEXT <<NOT NULL, CHECK>>
+    health_before : TEXT
+    health_after : TEXT
+    notes : TEXT
+    image_before_url : TEXT
+    image_after_url : TEXT
+    data_hash : TEXT
+    anchor_status : TEXT <<DEFAULT 'PENDING', CHECK>>
+    action_date : DATETIME <<DEFAULT CURRENT_TIMESTAMP>>
+    created_at : DATETIME <<DEFAULT CURRENT_TIMESTAMP>>
+    supersedes_record_id : INTEGER <<LOGICAL, NULLABLE>>
+    correction_reason : TEXT
+    is_superseded : INTEGER <<DEFAULT 0>>
+    tree_code : TEXT
+    work_order_id : TEXT <<LOGICAL>>
+    work_order_code : TEXT
+}
+
+entity "incidents" as incidents #F0FDF4 {
+    * id : INTEGER <<PK, AUTOINCREMENT>>
+    --
+    tracking_code : TEXT <<UNIQUE>>
+    # tree_id : INTEGER <<FK, NULLABLE>>
+    * reporter_name : TEXT <<NOT NULL>>
+    * reporter_phone : TEXT <<NOT NULL>>
+    reporter_email : TEXT
+    * description : TEXT <<NOT NULL>>
+    address : TEXT
+    latitude : REAL
+    longitude : REAL
+    image_url : TEXT
+    severity : TEXT <<DEFAULT 'Trung bình', CHECK>>
+    status : TEXT <<DEFAULT 'Chờ xử lý', CHECK>>
+    # assigned_staff_id : INTEGER <<FK, NULLABLE>>
+    reported_at : DATETIME <<DEFAULT CURRENT_TIMESTAMP>>
+    resolved_at : DATETIME
+    updated_at : DATETIME <<DEFAULT CURRENT_TIMESTAMP>>
+    duplicate_count : INTEGER <<DEFAULT 0>>
+    master_incident_id : INTEGER <<LOGICAL, NULLABLE>>
+    work_order_id : TEXT <<LOGICAL, IDX>>
+}
+
+entity "incident_updates" as incident_updates #F0FDF4 {
+    * id : INTEGER <<PK, AUTOINCREMENT>>
+    --
+    *# incident_id : INTEGER <<FK, NOT NULL>>
+    # actor_id : INTEGER <<FK, NULLABLE>>
+    old_status : TEXT
+    * new_status : TEXT <<NOT NULL>>
+    notes : TEXT
+    image_url : TEXT
+    created_at : DATETIME <<DEFAULT CURRENT_TIMESTAMP>>
+}
+
+entity "blockchain_audits" as blockchain_audits #FFF7ED {
+    * id : INTEGER <<PK, AUTOINCREMENT>>
+    --
+    * record_type : TEXT <<NOT NULL, CHECK, IDX>>
+    * record_id : TEXT <<NOT NULL, LOGICAL, IDX>>
+    * data_hash : TEXT <<NOT NULL>>
+    tx_hash : TEXT
+    block_number : INTEGER
+    chain_id : INTEGER <<DEFAULT 31337>>
+    contract_address : TEXT
+    recorder_address : TEXT
+    status : TEXT <<DEFAULT 'PENDING', CHECK>>
+    retry_count : INTEGER <<DEFAULT 0>>
+    last_error : TEXT
+    confirmed_at : DATETIME
+    created_at : DATETIME <<DEFAULT CURRENT_TIMESTAMP>>
+}
+
+' Physical FKs
+tree_types |o--o{ trees : "tree_type_id (ON DELETE SET NULL)"
+trees ||--o{ care_records : "tree_id (ON DELETE CASCADE)"
+users |o--o{ care_records : "staff_id (ON DELETE SET NULL)"
+trees |o--o{ incidents : "tree_id (ON DELETE SET NULL)"
+users |o--o{ incidents : "assigned_staff_id (ON DELETE SET NULL)"
+incidents ||--o{ incident_updates : "incident_id (ON DELETE CASCADE)"
+users |o--o{ incident_updates : "actor_id (ON DELETE SET NULL)"
+
+' Logical / Self-reference / Polymorphic (NO FK)
+care_records |o..o{ care_records : "LOGICAL: supersedes_record_id"
+incidents |o..o{ incidents : "LOGICAL: master_incident_id"
+trees |o..o{ blockchain_audits : "LOGICAL (TREE_PROFILE)"
+care_records |o..o{ blockchain_audits : "LOGICAL (CARE_LOG)"
+incidents |o..o{ blockchain_audits : "LOGICAL (INCIDENT_REPORT)"
+
+@enduml

@@ -1,6 +1,7 @@
-const db = require('../config/db');
+const dbAdapter = require('../config/dbAdapter');
 const sseService = require('../services/sseService');
 const notificationService = require('../services/notificationService');
+const cacheService = require('../services/cacheService');
 
 // State Machine ma trận chuyển trạng thái hợp lệ (đồng bộ 100% với operationsEngine.ts)
 const VALID_TRANSITIONS = {
@@ -143,21 +144,9 @@ const CITY_CORRIDORS = [
   { id: 'route-3-2', code: '32', name: 'Đường 3 Tháng 2', zoneId: 'zone-ninh-kieu', searchKeyword: '3 Tháng 2' },
 ];
 
-const runSql = (sql, params = []) =>
-  new Promise((resolve, reject) => {
-    db.run(sql, params, function (err) {
-      if (err) reject(err);
-      else resolve(this);
-    });
-  });
+const runSql = (sql, params = []) => dbAdapter.run(sql, params);
 
-const allSql = (sql, params = []) =>
-  new Promise((resolve, reject) => {
-    db.all(sql, params, (err, rows) => {
-      if (err) reject(err);
-      else resolve(rows || []);
-    });
-  });
+const allSql = (sql, params = []) => dbAdapter.all(sql, params);
 
 /**
  * Dynamic Matching Engine for Team and Equipment (No hardcoded teams[0])
@@ -270,27 +259,26 @@ exports.getAllWorkOrders = (req, res) => {
 
   query += ' ORDER BY created_at DESC';
 
-  db.all(query, params, (err, rows) => {
-    if (err) {
+  allSql(query, params)
+    .then((rows) => {
+      const data = (rows || []).map(mapWorkOrderFromRow);
+      res.json({ success: true, count: data.length, data });
+    })
+    .catch((err) => {
       return res.status(500).json({ success: false, message: 'Lỗi truy vấn danh sách lệnh công tác', error: err.message });
-    }
-    const data = (rows || []).map(mapWorkOrderFromRow);
-    res.json({ success: true, count: data.length, data });
-  });
+    });
 };
 
 /**
  * 2. GET /api/work-orders/:id
  * Lấy chi tiết lệnh công tác kèm checklist từng cây và lịch sử
  */
-exports.getWorkOrderById = (req, res) => {
+exports.getWorkOrderById = async (req, res) => {
   const { id } = req.params;
   const user = req.user;
 
-  db.get('SELECT * FROM work_orders WHERE id = ? OR code = ?', [id, id], (err, orderRow) => {
-    if (err) {
-      return res.status(500).json({ success: false, error: err.message });
-    }
+  try {
+    const orderRow = await dbAdapter.get('SELECT * FROM work_orders WHERE id = ? OR code = ?', [id, id]);
     if (!orderRow) {
       return res.status(404).json({ success: false, message: `Không tìm thấy lệnh công tác [${id}]` });
     }
@@ -307,33 +295,33 @@ exports.getWorkOrderById = (req, res) => {
     const realOrderId = orderRow.id;
 
     // Lấy items checklist có thông tin chi tiết từ trees (chiều cao, đường kính, loài cây, địa chỉ)
-    db.all(
+    const itemRows = await allSql(
       `SELECT woi.*, t.height_meter, t.diameter_cm, t.health_status, t.species, t.address, t.location_name
        FROM work_order_items woi
        LEFT JOIN trees t ON woi.tree_id = t.id
        WHERE woi.work_order_id = ?
        ORDER BY woi.sequence ASC`,
-      [realOrderId],
-      (err2, itemRows) => {
-        const items = (itemRows || []).map(mapItemFromRow);
+      [realOrderId]
+    );
+    const items = (itemRows || []).map(mapItemFromRow);
 
-      // Lấy lịch sử audit
-      db.all('SELECT * FROM work_order_history WHERE work_order_id = ? ORDER BY created_at DESC', [realOrderId], (err3, historyRows) => {
-        const history = (historyRows || []).map(mapHistoryFromRow);
+    // Lấy lịch sử audit
+    const historyRows = await allSql('SELECT * FROM work_order_history WHERE work_order_id = ? ORDER BY created_at DESC', [realOrderId]);
+    const history = (historyRows || []).map(mapHistoryFromRow);
 
-        res.json({
-          success: true,
-          data: {
-            workOrder,
-            items,
-            history
-          },
-          items,
-          history
-        });
-      });
+    return res.json({
+      success: true,
+      data: {
+        workOrder,
+        items,
+        history
+      },
+      items,
+      history
     });
-  });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
 };
 
 /**
@@ -431,90 +419,101 @@ exports.createWorkOrder = async (req, res) => {
       }));
     }
 
-    await runSql('BEGIN TRANSACTION');
+    const responseBody = await dbAdapter.transaction(async (tx) => {
+      const insertOrderSql = `
+        INSERT INTO work_orders (
+          id, code, title, description, type, priority, scope_type,
+          zone_id, route_id, route_corridor_name, incident_id,
+          status, workflow_status, sla_status,
+          scheduled_start, scheduled_end,
+          required_capabilities, required_equipment_ids,
+          assigned_team_id, assigned_team_name, assigned_vehicle_name, assigned_vehicle_plate,
+          total_items, completed_items, skipped_items, failed_items, progress_percent,
+          sla_target_minutes, created_by_user_id, created_at, updated_at
+        ) VALUES (
+          ?, ?, ?, ?, ?, ?, ?,
+          ?, ?, ?, ?,
+          ?, ?, 'ON_TRACK',
+          ?, ?,
+          ?, ?,
+          ?, ?, ?, ?,
+          ?, 0, 0, 0, 0,
+          ?, ?, ?, ?
+        )
+      `;
 
-    const insertOrderSql = `
-      INSERT INTO work_orders (
-        id, code, title, description, type, priority, scope_type,
-        zone_id, route_id, route_corridor_name, incident_id,
-        status, workflow_status, sla_status,
-        scheduled_start, scheduled_end,
-        required_capabilities, required_equipment_ids,
-        assigned_team_id, assigned_team_name, assigned_vehicle_name, assigned_vehicle_plate,
-        total_items, completed_items, skipped_items, failed_items, progress_percent,
-        sla_target_minutes, created_by_user_id, created_at, updated_at
-      ) VALUES (
-        ?, ?, ?, ?, ?, ?, ?,
-        ?, ?, ?, ?,
-        ?, ?, 'ON_TRACK',
-        ?, ?,
-        ?, ?,
-        ?, ?, ?, ?,
-        ?, 0, 0, 0, 0,
-        ?, ?, ?, ?
-      )
-    `;
+      await tx.run(insertOrderSql, [
+        orderId, orderCode, title, description || title, type, priority, 'ROUTE',
+        zoneId || null, routeId || null, routeCorridorName || null, incidentId ? String(incidentId) : null,
+        initialStatus, initialStatus,
+        scheduledStart || now, scheduledEnd || null,
+        JSON.stringify(requiredCapabilities), JSON.stringify(requiredEquipmentIds),
+        assignedTeamId || null, assignedTeamName || null, assignedVehicleName || null, assignedVehiclePlate || null,
+        items.length,
+        slaTargetMinutes, actorId, now, now
+      ]);
 
-    await runSql(insertOrderSql, [
-      orderId, orderCode, title, description || title, type, priority, 'ROUTE',
-      zoneId || null, routeId || null, routeCorridorName || null, incidentId ? String(incidentId) : null,
-      initialStatus, initialStatus,
-      scheduledStart || now, scheduledEnd || null,
-      JSON.stringify(requiredCapabilities), JSON.stringify(requiredEquipmentIds),
-      assignedTeamId || null, assignedTeamName || null, assignedVehicleName || null, assignedVehiclePlate || null,
-      items.length,
-      slaTargetMinutes, actorId, now, now
-    ]);
+      for (const it of items) {
+        await tx.run(
+          `INSERT INTO work_order_items (
+            id, work_order_id, tree_id, tree_street_code, tree_display_name,
+            house_milestone, sequence, status, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [it.id, it.workOrderId, it.treeId, it.treeStreetCode, it.treeDisplayName, it.houseMilestone, it.sequence, it.status, now]
+        );
+      }
 
-    for (const it of items) {
-      await runSql(
-        `INSERT INTO work_order_items (
-          id, work_order_id, tree_id, tree_street_code, tree_display_name,
-          house_milestone, sequence, status, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [it.id, it.workOrderId, it.treeId, it.treeStreetCode, it.treeDisplayName, it.houseMilestone, it.sequence, it.status, now]
-      );
-    }
-
-    const historyId = `wo-hist-${Date.now()}`;
-    await runSql(
-      `INSERT INTO work_order_history (
-        id, work_order_id, actor_user_id, actor_name,
-        previous_status, new_status, action, reason, created_at
-      ) VALUES (?, ?, ?, ?, 'DRAFT', ?, 'CREATE', 'Khởi tạo Lệnh công tác mới', ?)`,
-      [historyId, orderId, actorId, actorName, initialStatus, now]
-    );
-
-    // Cập nhật phương tiện cơ giới & xe thang nếu được chỉ định
-    if (assignedVehiclePlate) {
-      await runSql(
-        `UPDATE equipment SET status = 'IN_USE', current_work_order_id = ?, updated_at = ? WHERE plate_number = ?`,
-        [orderId, now, assignedVehiclePlate]
-      );
-    }
-
-    // Cập nhật sự cố liên kết nếu có
-    if (linkedIncident) {
-      await runSql(
-        `UPDATE incidents SET work_order_id = ?, status = 'Đang xử lý' WHERE id = ?`,
-        [orderId, linkedIncident.id]
+      const historyId = `wo-hist-${Date.now()}`;
+      await tx.run(
+        `INSERT INTO work_order_history (
+          id, work_order_id, actor_user_id, actor_name,
+          previous_status, new_status, action, reason, created_at
+        ) VALUES (?, ?, ?, ?, 'DRAFT', ?, 'CREATE', 'Khởi tạo Lệnh công tác mới', ?)`,
+        [historyId, orderId, actorId, actorName, initialStatus, now]
       );
 
-      await runSql(
-        `INSERT INTO incident_updates (incident_id, actor_id, old_status, new_status, notes)
-         VALUES (?, ?, ?, 'Đang xử lý', ?)`,
-        [
-          linkedIncident.id,
-          (user && user.id) ? user.id : null,
-          linkedIncident.status,
-          `Khởi tạo lệnh công tác [${orderCode}] (${title}) để xử lý sự cố.`
-        ]
-      );
-    }
+      // Cập nhật phương tiện cơ giới & xe thang nếu được chỉ định
+      if (assignedVehiclePlate) {
+        await tx.run(
+          `UPDATE equipment SET status = 'IN_USE', current_work_order_id = ?, updated_at = ? WHERE plate_number = ?`,
+          [orderId, now, assignedVehiclePlate]
+        );
+      }
 
-    await runSql('COMMIT');
+      // Cập nhật sự cố liên kết nếu có
+      if (linkedIncident) {
+        await tx.run(
+          `UPDATE incidents SET work_order_id = ?, status = 'Đang xử lý' WHERE id = ?`,
+          [orderId, linkedIncident.id]
+        );
 
-    // ⚡ SSE BROADCAST (Chỉ emit sau khi COMMIT thành công)
+        await tx.run(
+          `INSERT INTO incident_updates (incident_id, actor_id, old_status, new_status, notes)
+           VALUES (?, ?, ?, 'Đang xử lý', ?)`,
+          [
+            linkedIncident.id,
+            (user && user.id) ? user.id : null,
+            linkedIncident.status,
+            `Khởi tạo lệnh công tác [${orderCode}] (${title}) để xử lý sự cố.`
+          ]
+        );
+      }
+
+      const orderRows = await tx.all('SELECT * FROM work_orders WHERE id = ?', [orderId]);
+      const body = {
+        success: true,
+        message: `Đã khởi tạo lệnh công tác [${orderCode}] thành công`,
+        data: mapWorkOrderFromRow(orderRows[0]),
+        createdItemsCount: items.length
+      };
+      if (typeof req.commitIdempotency === 'function') {
+        await req.commitIdempotency(tx, 201, body);
+      }
+      return body;
+    });
+
+    // ⚡ SSE BROADCAST & CACHE INVALIDATION (Chỉ emit sau khi COMMIT thành công)
+    await cacheService.invalidateDashboardStats();
     sseService.broadcast({
       eventType: 'work_order.created',
       entityType: 'work_order',
@@ -566,18 +565,8 @@ exports.createWorkOrder = async (req, res) => {
       });
     }
 
-    // Trả về DTO chuẩn
-    const orderRows = await allSql('SELECT * FROM work_orders WHERE id = ?', [orderId]);
-    return res.status(201).json({
-      success: true,
-      message: `Đã khởi tạo lệnh công tác [${orderCode}] thành công`,
-      data: mapWorkOrderFromRow(orderRows[0]),
-      createdItemsCount: items.length
-    });
+    return res.status(201).json(responseBody);
   } catch (err) {
-    try {
-      await runSql('ROLLBACK');
-    } catch (_) {}
     return res.status(500).json({ success: false, message: 'Lỗi tạo lệnh công tác', error: err.message });
   }
 };
@@ -627,96 +616,95 @@ exports.assignTeamAndEquipment = async (req, res) => {
     const newStatus = 'ASSIGNED';
     const now = new Date().toISOString();
 
-    await runSql('BEGIN TRANSACTION');
-
-    // 1. Giải phóng phương tiện cũ của lệnh này (nếu có)
-    await runSql(
-      `UPDATE equipment SET status = 'AVAILABLE', current_work_order_id = NULL, updated_at = ? WHERE current_work_order_id = ?`,
-      [now, id]
-    );
-
-    // 2. Khóa phương tiện mới thành IN_USE
-    if (targetEquipment) {
-      await runSql(
-        `UPDATE equipment SET status = 'IN_USE', current_work_order_id = ?, updated_at = ? WHERE id = ?`,
-        [id, now, targetEquipment.id]
-      );
-    }
-
-    // 3. Cập nhật Lệnh công tác
-    await runSql(
-      `UPDATE work_orders SET
-        assigned_team_id = ?,
-        assigned_team_name = ?,
-        assigned_vehicle_name = ?,
-        assigned_vehicle_plate = ?,
-        status = ?,
-        workflow_status = ?,
-        updated_at = ?
-      WHERE id = ?`,
-      [
-        teamId,
-        teamName || order.assigned_team_name,
-        targetEquipment ? targetEquipment.name : (vehicleName || order.assigned_vehicle_name),
-        targetEquipment ? targetEquipment.plate_number : (vehiclePlate || order.assigned_vehicle_plate),
-        newStatus,
-        newStatus,
-        now,
-        order.id
-      ]
-    );
-
-    // 4. Cập nhật workload tổ đội
-    if (isReassign && previousTeamId) {
-      await runSql(
-        `UPDATE teams SET active_work_orders_count = MAX(0, COALESCE(active_work_orders_count, 1) - 1), updated_at = ? WHERE id = ?`,
-        [now, previousTeamId]
-      );
-    }
-    await runSql(
-      `UPDATE teams SET active_work_orders_count = COALESCE(active_work_orders_count, 0) + 1, updated_at = ? WHERE id = ?`,
-      [now, teamId]
-    );
-
-    // 5. Ghi nhật ký audit
-    const histId = `wo-hist-${Date.now()}`;
     const actorName = (user && (user.full_name || user.username)) || 'Điều phối viên';
-    const reason = isReassign
-      ? `Điều chuyển từ tổ ${previousTeamId} sang tổ ${teamId}`
-      : `Phân bổ cho ${teamName || teamId}`;
-
-    await runSql(
-      `INSERT INTO work_order_history (
-        id, work_order_id, actor_user_id, actor_name,
-        previous_status, new_status, action, reason,
-        previous_team_id, new_team_id, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        histId, order.id, (user && user.id) ? String(user.id) : 'dispatcher', actorName,
-        order.status, newStatus, isReassign ? 'REASSIGNED' : 'ASSIGNED', reason,
-        previousTeamId || null, teamId, now
-      ]
-    );
-
-    // 6. Tạo Persistent Notification trong cùng transaction (Wave 3.2 Atomicity)
     let assignedNotif = null;
-    try {
-      assignedNotif = await notificationService.createNotification({
-        targetRole: 'STAFF',
-        title: 'Lệnh công tác mới',
-        message: `Bạn đã được phân công lệnh [${order.code}] - ${order.title}`,
-        type: 'WORK_ORDER_ASSIGNED',
-        severity: 'INFO',
-        entityType: 'WORK_ORDER',
-        entityId: order.id,
-        linkTab: 'work_orders',
-        linkId: order.id,
-      }, runSql);
-    } catch (notifErr) {
-      console.warn('⚠️ Không thể lưu notification phân công:', notifErr.message);
-    }
 
-    await runSql('COMMIT');
+    await dbAdapter.transaction(async (tx) => {
+      // 1. Giải phóng phương tiện cũ của lệnh này (nếu có)
+      await tx.run(
+        `UPDATE equipment SET status = 'AVAILABLE', current_work_order_id = NULL, updated_at = ? WHERE current_work_order_id = ?`,
+        [now, id]
+      );
+
+      // 2. Khóa phương tiện mới thành IN_USE
+      if (targetEquipment) {
+        await tx.run(
+          `UPDATE equipment SET status = 'IN_USE', current_work_order_id = ?, updated_at = ? WHERE id = ?`,
+          [id, now, targetEquipment.id]
+        );
+      }
+
+      // 3. Cập nhật Lệnh công tác
+      await tx.run(
+        `UPDATE work_orders SET
+          assigned_team_id = ?,
+          assigned_team_name = ?,
+          assigned_vehicle_name = ?,
+          assigned_vehicle_plate = ?,
+          status = ?,
+          workflow_status = ?,
+          updated_at = ?
+        WHERE id = ?`,
+        [
+          teamId,
+          teamName || order.assigned_team_name,
+          targetEquipment ? targetEquipment.name : (vehicleName || order.assigned_vehicle_name),
+          targetEquipment ? targetEquipment.plate_number : (vehiclePlate || order.assigned_vehicle_plate),
+          newStatus,
+          newStatus,
+          now,
+          order.id
+        ]
+      );
+
+      // 4. Cập nhật workload tổ đội
+      if (isReassign && previousTeamId) {
+        await tx.run(
+          `UPDATE teams SET active_work_orders_count = MAX(0, COALESCE(active_work_orders_count, 1) - 1), updated_at = ? WHERE id = ?`,
+          [now, previousTeamId]
+        );
+      }
+      await tx.run(
+        `UPDATE teams SET active_work_orders_count = COALESCE(active_work_orders_count, 0) + 1, updated_at = ? WHERE id = ?`,
+        [now, teamId]
+      );
+
+      // 5. Ghi nhật ký audit
+      const histId = `wo-hist-${Date.now()}`;
+      const reason = isReassign
+        ? `Điều chuyển từ tổ ${previousTeamId} sang tổ ${teamId}`
+        : `Phân bổ cho ${teamName || teamId}`;
+
+      await tx.run(
+        `INSERT INTO work_order_history (
+          id, work_order_id, actor_user_id, actor_name,
+          previous_status, new_status, action, reason,
+          previous_team_id, new_team_id, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          histId, order.id, (user && user.id) ? String(user.id) : 'dispatcher', actorName,
+          order.status, newStatus, isReassign ? 'REASSIGNED' : 'ASSIGNED', reason,
+          previousTeamId || null, teamId, now
+        ]
+      );
+
+      // 6. Tạo Persistent Notification trong cùng transaction (Wave 3.2 Atomicity)
+      try {
+        assignedNotif = await notificationService.createNotification({
+          targetRole: 'STAFF',
+          title: 'Lệnh công tác mới',
+          message: `Bạn đã được phân công lệnh [${order.code}] - ${order.title}`,
+          type: 'WORK_ORDER_ASSIGNED',
+          severity: 'INFO',
+          entityType: 'WORK_ORDER',
+          entityId: order.id,
+          linkTab: 'work_orders',
+          linkId: order.id,
+        }, tx.run);
+      } catch (notifErr) {
+        console.warn('⚠️ Không thể lưu notification phân công:', notifErr.message);
+      }
+    });
 
     const updated = await allSql('SELECT * FROM work_orders WHERE id = ?', [order.id]);
     const updatedOrder = mapWorkOrderFromRow(updated[0]);
@@ -784,7 +772,6 @@ exports.assignTeamAndEquipment = async (req, res) => {
       data: updatedOrder
     });
   } catch (err) {
-    await runSql('ROLLBACK').catch(() => {});
     res.status(500).json({ success: false, error: err.message });
   }
 };
@@ -862,70 +849,79 @@ exports.updateWorkOrderStatus = async (req, res) => {
       if (!actualEnd) actualEnd = now;
     }
 
-    await runSql('BEGIN TRANSACTION');
-
-    await runSql(
-      `UPDATE work_orders SET
-        status = ?,
-        workflow_status = ?,
-        actual_start = ?,
-        actual_end = ?,
-        hold_reason = ?,
-        held_by_user_id = ?,
-        held_at = ?,
-        updated_at = ?
-      WHERE id = ?`,
-      [targetStatus, targetStatus, actualStart, actualEnd, holdReason, heldByUserId, heldAt, now, order.id]
-    );
-
-    // 🚗 Giải phóng xe cơ giới & giảm tải tổ đội khi lệnh COMPLETED, CLOSED, hoặc CANCELLED
-    if (['COMPLETED', 'CLOSED', 'CANCELLED'].includes(targetStatus)) {
-      if (targetStatus === 'COMPLETED') {
-        await runSql(
-          `UPDATE work_order_items SET
-            status = 'COMPLETED',
-            completed_at = COALESCE(completed_at, ?),
-            completed_by = COALESCE(completed_by, ?),
-            notes = COALESCE(notes, 'Hoàn tất an toàn theo lệnh đóng nhanh')
-          WHERE work_order_id = ? AND status = 'PENDING'`,
-          [now, actorName, order.id]
-        );
-        await runSql(
-          `UPDATE work_orders SET
-            completed_items = (SELECT COUNT(*) FROM work_order_items WHERE work_order_id = ? AND status = 'COMPLETED'),
-            progress_percent = 100
-          WHERE id = ?`,
-          [order.id, order.id]
-        );
-      }
-      await runSql(
-        `UPDATE equipment SET status = 'AVAILABLE', current_work_order_id = NULL, updated_at = ? WHERE current_work_order_id = ?`,
-        [now, order.id]
-      );
-      if (order.assigned_team_id) {
-        await runSql(
-          `UPDATE teams SET active_work_orders_count = MAX(0, COALESCE(active_work_orders_count, 1) - 1), updated_at = ? WHERE id = ?`,
-          [now, order.assigned_team_id]
-        );
-      }
-    }
-
-    const histId = `wo-hist-${Date.now()}`;
     const actorName = (user && (user.full_name || user.username)) || 'Hệ thống';
-    await runSql(
-      `INSERT INTO work_order_history (
-        id, work_order_id, actor_user_id, actor_name,
-        previous_status, new_status, action, reason, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, 'STATUS_CHANGE', ?, ?)`,
-      [histId, order.id, (user && user.id) ? String(user.id) : 'system', actorName, currentStatus, targetStatus, reason || 'Chuyển trạng thái quy trình', now]
-    );
 
-    await runSql('COMMIT');
+    const { updatedOrder, responseBody } = await dbAdapter.transaction(async (tx) => {
+      await tx.run(
+        `UPDATE work_orders SET
+          status = ?,
+          workflow_status = ?,
+          actual_start = ?,
+          actual_end = ?,
+          hold_reason = ?,
+          held_by_user_id = ?,
+          held_at = ?,
+          updated_at = ?
+        WHERE id = ?`,
+        [targetStatus, targetStatus, actualStart, actualEnd, holdReason, heldByUserId, heldAt, now, order.id]
+      );
 
-    const updatedRows = await allSql('SELECT * FROM work_orders WHERE id = ?', [order.id]);
-    const updatedOrder = mapWorkOrderFromRow(updatedRows[0]);
+      // 🚗 Giải phóng xe cơ giới & giảm tải tổ đội khi lệnh COMPLETED, CLOSED, hoặc CANCELLED
+      if (['COMPLETED', 'CLOSED', 'CANCELLED'].includes(targetStatus)) {
+        if (targetStatus === 'COMPLETED') {
+          await tx.run(
+            `UPDATE work_order_items SET
+              status = 'COMPLETED',
+              completed_at = COALESCE(completed_at, ?),
+              completed_by = COALESCE(completed_by, ?),
+              notes = COALESCE(notes, 'Hoàn tất an toàn theo lệnh đóng nhanh')
+            WHERE work_order_id = ? AND status = 'PENDING'`,
+            [now, actorName, order.id]
+          );
+          await tx.run(
+            `UPDATE work_orders SET
+              completed_items = (SELECT COUNT(*) FROM work_order_items WHERE work_order_id = ? AND status = 'COMPLETED'),
+              progress_percent = 100
+            WHERE id = ?`,
+            [order.id, order.id]
+          );
+        }
+        await tx.run(
+          `UPDATE equipment SET status = 'AVAILABLE', current_work_order_id = NULL, updated_at = ? WHERE current_work_order_id = ?`,
+          [now, order.id]
+        );
+        if (order.assigned_team_id) {
+          await tx.run(
+            `UPDATE teams SET active_work_orders_count = MAX(0, COALESCE(active_work_orders_count, 1) - 1), updated_at = ? WHERE id = ?`,
+            [now, order.assigned_team_id]
+          );
+        }
+      }
 
-    // ⚡ SSE BROADCAST (Phát sự kiện chuyển trạng thái lệnh)
+      const histId = `wo-hist-${Date.now()}`;
+      await tx.run(
+        `INSERT INTO work_order_history (
+          id, work_order_id, actor_user_id, actor_name,
+          previous_status, new_status, action, reason, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, 'STATUS_CHANGE', ?, ?)`,
+        [histId, order.id, (user && user.id) ? String(user.id) : 'system', actorName, currentStatus, targetStatus, reason || 'Chuyển trạng thái quy trình', now]
+      );
+
+      const updatedRows = await tx.all('SELECT * FROM work_orders WHERE id = ?', [order.id]);
+      const mapped = mapWorkOrderFromRow(updatedRows[0]);
+      const body = {
+        success: true,
+        message: `Lệnh [${order.code}] đã chuyển sang trạng thái "${targetStatus}"`,
+        data: mapped
+      };
+      if (typeof req.commitIdempotency === 'function') {
+        await req.commitIdempotency(tx, 200, body);
+      }
+      return { updatedOrder: mapped, responseBody: body };
+    });
+
+    // ⚡ SSE BROADCAST & CACHE INVALIDATION (Phát sự kiện chuyển trạng thái lệnh)
+    await cacheService.invalidateDashboardStats();
     sseService.broadcast({
       eventType: 'work_order.status_changed',
       entityType: 'work_order',
@@ -943,13 +939,8 @@ exports.updateWorkOrderStatus = async (req, res) => {
       }
     });
 
-    res.json({
-      success: true,
-      message: `Lệnh [${order.code}] đã chuyển sang trạng thái "${targetStatus}"`,
-      data: updatedOrder
-    });
+    res.json(responseBody);
   } catch (err) {
-    await runSql('ROLLBACK').catch(() => {});
     res.status(500).json({ success: false, error: err.message });
   }
 };
@@ -958,7 +949,7 @@ exports.updateWorkOrderStatus = async (req, res) => {
  * 6. PATCH /api/work-orders/items/:itemId
  * KTV cập nhật tiến độ checklist từng cây trên tuyến
  */
-exports.updateChecklistItem = (req, res) => {
+exports.updateChecklistItem = async (req, res) => {
   const { itemId } = req.params;
   const user = req.user;
   const { status = 'COMPLETED', skipReason, evidenceImageUrl, notes } = req.body;
@@ -972,60 +963,58 @@ exports.updateChecklistItem = (req, res) => {
   const completedByUserId = (user && user.id) ? String(user.id) : 'staff-field';
   const completedByName = (user && (user.full_name || user.username)) || 'KTV Hiện trường';
 
-  db.get(
-    `SELECT woi.*, wo.assigned_team_id, wo.assigned_team_name, wo.status AS order_status
-     FROM work_order_items woi
-     LEFT JOIN work_orders wo ON woi.work_order_id = wo.id
-     WHERE woi.id = ?`,
-    [itemId],
-    (err, item) => {
-      if (err) return res.status(500).json({ success: false, error: err.message });
-      if (!item) return res.status(404).json({ success: false, message: `Không tìm thấy mục công việc [${itemId}]` });
+  try {
+    const item = await dbAdapter.get(
+      `SELECT woi.*, wo.assigned_team_id, wo.assigned_team_name, wo.status AS order_status
+       FROM work_order_items woi
+       LEFT JOIN work_orders wo ON woi.work_order_id = wo.id
+       WHERE woi.id = ?`,
+      [itemId]
+    );
+    if (!item) return res.status(404).json({ success: false, message: `Không tìm thấy mục công việc [${itemId}]` });
 
-      // 🔒 REMEDIATION VULN-IDOR-001: Phòng thủ IDOR ngang
-      // Admin và Dispatcher có toàn quyền; KTV (STAFF) chỉ được thao tác nếu thuộc tổ đội được giao
-      if (user && user.role === 'STAFF') {
-        const callerTeam = user.team_id || user.assigned_team_id;
-        if (callerTeam && item.assigned_team_id && String(callerTeam) !== String(item.assigned_team_id)) {
-          return res.status(403).json({
-            success: false,
-            message: `Quyền truy cập bị từ chối (IDOR Guard): KTV không thuộc tổ được giao nhiệm vụ cho lệnh này.`
-          });
-        }
+    // 🔒 REMEDIATION VULN-IDOR-001: Phòng thủ IDOR ngang
+    // Admin và Dispatcher có toàn quyền; KTV (STAFF) chỉ được thao tác nếu thuộc tổ đội được giao
+    if (user && user.role === 'STAFF') {
+      const callerTeam = user.team_id || user.assigned_team_id;
+      if (callerTeam && item.assigned_team_id && String(callerTeam) !== String(item.assigned_team_id)) {
+        return res.status(403).json({
+          success: false,
+          message: `Quyền truy cập bị từ chối (IDOR Guard): KTV không thuộc tổ được giao nhiệm vụ cho lệnh này.`
+        });
       }
+    }
 
-      const orderId = item.work_order_id;
+    const orderId = item.work_order_id;
 
-      // 🔒 G1.3 VERSION CONFLICT GUARD: Không âm thầm ghi đè nếu dữ liệu trên server đã thay đổi
-      const rawBaseVersion = req.body.base_version ?? req.headers['x-base-version'];
-      if (rawBaseVersion !== undefined && rawBaseVersion !== null && rawBaseVersion !== '') {
-        const currentVersion = Number(item.version || 1);
-        const requestedBaseVersion = Number(rawBaseVersion);
-        if (Number.isFinite(requestedBaseVersion) && requestedBaseVersion !== currentVersion) {
-          return res.status(409).json({
-            success: false,
-            conflict: true,
-            entityType: 'WORK_ORDER_ITEM',
-            entityId: itemId,
-            baseVersion: requestedBaseVersion,
-            currentVersion,
-            message: `Phát hiện xung đột phiên bản (Base v${requestedBaseVersion} != Server v${currentVersion}). Vui lòng đối soát trước khi ghi đè.`,
-            currentData: {
-              id: item.id,
-              status: item.status,
-              notes: item.notes,
-              completed_at: item.completed_at,
-              completed_by: item.completed_by,
-              version: currentVersion,
-            },
-          });
-        }
+    // 🔒 G1.3 VERSION CONFLICT GUARD: Không âm thầm ghi đè nếu dữ liệu trên server đã thay đổi
+    const rawBaseVersion = req.body.base_version ?? req.headers['x-base-version'];
+    if (rawBaseVersion !== undefined && rawBaseVersion !== null && rawBaseVersion !== '') {
+      const currentVersion = Number(item.version || 1);
+      const requestedBaseVersion = Number(rawBaseVersion);
+      if (Number.isFinite(requestedBaseVersion) && requestedBaseVersion !== currentVersion) {
+        return res.status(409).json({
+          success: false,
+          conflict: true,
+          entityType: 'WORK_ORDER_ITEM',
+          entityId: itemId,
+          baseVersion: requestedBaseVersion,
+          currentVersion,
+          message: `Phát hiện xung đột phiên bản (Base v${requestedBaseVersion} != Server v${currentVersion}). Vui lòng đối soát trước khi ghi đè.`,
+          currentData: {
+            id: item.id,
+            status: item.status,
+            notes: item.notes,
+            completed_at: item.completed_at,
+            completed_by: item.completed_by,
+            version: currentVersion,
+          },
+        });
       }
+    }
 
-    db.serialize(() => {
-      db.run('BEGIN TRANSACTION');
-
-      db.run(
+    const { itemDto, orderDto, allHandled, responseBody } = await dbAdapter.transaction(async (tx) => {
+      await tx.run(
         `UPDATE work_order_items SET
           status = ?,
           skip_or_failure_reason = ?,
@@ -1047,135 +1036,120 @@ exports.updateChecklistItem = (req, res) => {
           completedByName,
           completedByUserId,
           itemId
-        ],
-        (uErr) => {
-          if (uErr) {
-            db.run('ROLLBACK');
-            return res.status(500).json({ success: false, error: uErr.message });
-          }
-
-          // Tính toán lại tổng tiến độ từ SQLite (Không tin client)
-          db.all('SELECT status FROM work_order_items WHERE work_order_id = ?', [orderId], (aggErr, siblingItems) => {
-            if (aggErr) {
-              db.run('ROLLBACK');
-              return res.status(500).json({ success: false, error: aggErr.message });
-            }
-
-            // Ghi nhận care_record và cập nhật cây thật trong SQLite khi hoàn thành
-            if (status === 'COMPLETED') {
-              db.get('SELECT * FROM work_orders WHERE id = ?', [orderId], (wErr, parentOrder) => {
-                if (!wErr && parentOrder) {
-                  const rawTreeId = parseInt(item.tree_id, 10) || 1;
-                  const actionType = parentOrder.type === 'PRUNING' ? 'Cắt tỉa' : (parentOrder.type === 'WATERING' ? 'Tưới nước' : 'Bón phân');
-                  const careCode = `CARE-WO-${Date.now().toString().slice(-6)}-${item.sequence || 1}`;
-                  const notesText = notes || `Hoàn tất thi công hiện trường theo lệnh [${parentOrder.code}].`;
-
-                  db.get('SELECT id FROM care_records WHERE work_order_id = ? AND tree_id = ?', [orderId, rawTreeId], (cErr, existingCare) => {
-                    if (!cErr && !existingCare) {
-                      db.run(
-                        `INSERT INTO care_records (
-                          care_code, tree_id, tree_code, staff_id, caretaker_name,
-                          action_type, health_before, health_after, notes, image_after_url,
-                          action_date, created_at, anchor_status, work_order_id, work_order_code
-                        ) VALUES (?, ?, ?, ?, ?, ?, 'FAIR', 'FAIR', ?, ?, ?, ?, 'PENDING_VERIFICATION', ?, ?)`,
-                        [
-                          careCode,
-                          rawTreeId,
-                          item.tree_street_code || `CT-${rawTreeId}`,
-                          parseInt(completedByUserId, 10) || 1,
-                          completedByName,
-                          actionType,
-                          notesText,
-                          evidenceImageUrl || item.evidence_after_image_url || null,
-                          now,
-                          now,
-                          orderId,
-                          parentOrder.code
-                        ]
-                      );
-                    }
-                  });
-                }
-              });
-            }
-
-            const total = siblingItems.length;
-            const completed = siblingItems.filter((i) => i.status === 'COMPLETED').length;
-            const skipped = siblingItems.filter((i) => i.status === 'SKIPPED').length;
-            const failed = siblingItems.filter((i) => i.status === 'FAILED' || i.status === 'NEEDS_FOLLOW_UP').length;
-            const progress = total > 0 ? Math.round(((completed + skipped) / total) * 100) : 0;
-
-            const allHandled = (completed + skipped + failed) >= total && total > 0;
-
-            // Nếu toàn bộ cây đã được xử lý xong/bỏ qua, tự động chuyển Lệnh sang SUBMITTED_FOR_REVIEW
-            let nextOrderStatusSql = '';
-            const updateOrderParams = [total, completed, skipped, failed, progress, now];
-
-            if (allHandled) {
-              nextOrderStatusSql = ", status = CASE WHEN status = 'IN_PROGRESS' THEN 'SUBMITTED_FOR_REVIEW' ELSE status END, workflow_status = CASE WHEN workflow_status = 'IN_PROGRESS' THEN 'SUBMITTED_FOR_REVIEW' ELSE workflow_status END, actual_end = COALESCE(actual_end, ?)";
-              updateOrderParams.push(now);
-            }
-            updateOrderParams.push(orderId);
-
-            db.run(
-              `UPDATE work_orders SET
-                total_items = ?,
-                completed_items = ?,
-                skipped_items = ?,
-                failed_items = ?,
-                progress_percent = ?,
-                updated_at = ?
-                ${nextOrderStatusSql}
-              WHERE id = ?`,
-              updateOrderParams,
-              (ordErr) => {
-                if (ordErr) {
-                  db.run('ROLLBACK');
-                  return res.status(500).json({ success: false, error: ordErr.message });
-                }
-
-                db.run('COMMIT', () => {
-                  db.get('SELECT * FROM work_order_items WHERE id = ?', [itemId], (qErr, updatedItemRow) => {
-                    db.get('SELECT * FROM work_orders WHERE id = ?', [orderId], (qOrderErr, updatedOrderRow) => {
-                      const itemDto = mapItemFromRow(updatedItemRow);
-                      const orderDto = mapWorkOrderFromRow(updatedOrderRow);
-
-                      // ⚡ SSE BROADCAST (Phát sự kiện cập nhật checklist cây)
-                      sseService.broadcast({
-                        eventType: 'work_order.item_updated',
-                        entityType: 'work_order',
-                        entityId: orderId,
-                        actor: { userId: (user && user.id) ? String(user.id) : 'system', role: user ? user.role : 'STAFF', name: completedByName },
-                        targetRoles: ['ADMIN', 'DISPATCHER', 'STAFF'],
-                        targetTeamId: orderDto.assignedTeamId || undefined,
-                        payload: {
-                          orderId,
-                          itemId,
-                          itemStatus: itemDto.status,
-                          treeId: itemDto.treeId,
-                          completedItems: orderDto.completedItems,
-                          totalItems: orderDto.totalItems,
-                          progressPercent: orderDto.progressPercent,
-                          isSubmittedForReview: allHandled
-                        }
-                      });
-
-                      res.json({
-                        success: true,
-                        item: itemDto,
-                        parentWorkOrder: orderDto,
-                        isSubmittedForReview: allHandled
-                      });
-                    });
-                  });
-                });
-              }
-            );
-          });
-        }
+        ]
       );
+
+      // Tính toán lại tổng tiến độ từ SQLite (Không tin client)
+      const siblingItems = await tx.all('SELECT status FROM work_order_items WHERE work_order_id = ?', [orderId]);
+
+      // Ghi nhận care_record và cập nhật cây thật trong SQLite khi hoàn thành
+      if (status === 'COMPLETED') {
+        const parentOrder = await tx.get('SELECT * FROM work_orders WHERE id = ?', [orderId]);
+        if (parentOrder) {
+          const rawTreeId = parseInt(item.tree_id, 10) || 1;
+          const actionType = parentOrder.type === 'PRUNING' ? 'Cắt tỉa' : (parentOrder.type === 'WATERING' ? 'Tưới nước' : 'Bón phân');
+          const careCode = `CARE-WO-${Date.now().toString().slice(-6)}-${item.sequence || 1}`;
+          const notesText = notes || `Hoàn tất thi công hiện trường theo lệnh [${parentOrder.code}].`;
+
+          const existingCare = await tx.get('SELECT id FROM care_records WHERE work_order_id = ? AND tree_id = ?', [orderId, rawTreeId]);
+          if (!existingCare) {
+            await tx.run(
+              `INSERT INTO care_records (
+                care_code, tree_id, tree_code, staff_id, caretaker_name,
+                action_type, health_before, health_after, notes, image_after_url,
+                action_date, created_at, anchor_status, work_order_id, work_order_code
+              ) VALUES (?, ?, ?, ?, ?, ?, 'FAIR', 'FAIR', ?, ?, ?, ?, 'PENDING_VERIFICATION', ?, ?)`,
+              [
+                careCode,
+                rawTreeId,
+                item.tree_street_code || `CT-${rawTreeId}`,
+                parseInt(completedByUserId, 10) || 1,
+                completedByName,
+                actionType,
+                notesText,
+                evidenceImageUrl || item.evidence_after_image_url || null,
+                now,
+                now,
+                orderId,
+                parentOrder.code
+              ]
+            );
+          }
+        }
+      }
+
+      const total = siblingItems.length;
+      const completed = siblingItems.filter((i) => i.status === 'COMPLETED').length;
+      const skipped = siblingItems.filter((i) => i.status === 'SKIPPED').length;
+      const failed = siblingItems.filter((i) => i.status === 'FAILED' || i.status === 'NEEDS_FOLLOW_UP').length;
+      const progress = total > 0 ? Math.round(((completed + skipped) / total) * 100) : 0;
+
+      const handled = (completed + skipped + failed) >= total && total > 0;
+
+      // Nếu toàn bộ cây đã được xử lý xong/bỏ qua, tự động chuyển Lệnh sang SUBMITTED_FOR_REVIEW
+      let nextOrderStatusSql = '';
+      const updateOrderParams = [total, completed, skipped, failed, progress, now];
+
+      if (handled) {
+        nextOrderStatusSql = ", status = CASE WHEN status = 'IN_PROGRESS' THEN 'SUBMITTED_FOR_REVIEW' ELSE status END, workflow_status = CASE WHEN workflow_status = 'IN_PROGRESS' THEN 'SUBMITTED_FOR_REVIEW' ELSE workflow_status END, actual_end = COALESCE(actual_end, ?)";
+        updateOrderParams.push(now);
+      }
+      updateOrderParams.push(orderId);
+
+      await tx.run(
+        `UPDATE work_orders SET
+          total_items = ?,
+          completed_items = ?,
+          skipped_items = ?,
+          failed_items = ?,
+          progress_percent = ?,
+          updated_at = ?
+          ${nextOrderStatusSql}
+        WHERE id = ?`,
+        updateOrderParams
+      );
+
+      const updatedItemRow = await tx.get('SELECT * FROM work_order_items WHERE id = ?', [itemId]);
+      const updatedOrderRow = await tx.get('SELECT * FROM work_orders WHERE id = ?', [orderId]);
+      const mappedItem = mapItemFromRow(updatedItemRow);
+      const mappedOrder = mapWorkOrderFromRow(updatedOrderRow);
+      const body = {
+        success: true,
+        item: mappedItem,
+        parentWorkOrder: mappedOrder,
+        isSubmittedForReview: handled
+      };
+      if (typeof req.commitIdempotency === 'function') {
+        await req.commitIdempotency(tx, 200, body);
+      }
+      return { itemDto: mappedItem, orderDto: mappedOrder, allHandled: handled, responseBody: body };
     });
-  });
+
+    // ⚡ SSE BROADCAST & CACHE INVALIDATION (Phát sự kiện cập nhật checklist cây)
+    await cacheService.invalidateDashboardStats();
+    sseService.broadcast({
+      eventType: 'work_order.item_updated',
+      entityType: 'work_order',
+      entityId: orderId,
+      actor: { userId: (user && user.id) ? String(user.id) : 'system', role: user ? user.role : 'STAFF', name: completedByName },
+      targetRoles: ['ADMIN', 'DISPATCHER', 'STAFF'],
+      targetTeamId: orderDto.assignedTeamId || undefined,
+      payload: {
+        orderId,
+        itemId,
+        itemStatus: itemDto.status,
+        treeId: itemDto.treeId,
+        completedItems: orderDto.completedItems,
+        totalItems: orderDto.totalItems,
+        progressPercent: orderDto.progressPercent,
+        isSubmittedForReview: allHandled
+      }
+    });
+
+    return res.json(responseBody);
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
 };
 
 /**
@@ -1213,223 +1187,222 @@ exports.verifyWorkOrder = async (req, res) => {
     const supervisorId = (user && user.id) ? String(user.id) : 'supervisor';
     const supervisorName = (user && (user.full_name || user.username)) || 'Giám sát viên';
 
-    await runSql('BEGIN TRANSACTION');
-
-    // 1. Cập nhật trạng thái lệnh công tác
-    await runSql(
-      `UPDATE work_orders SET
-        status = ?,
-        workflow_status = ?,
-        supervisor_user_id = ?,
-        supervisor_notes = ?,
-        actual_end = COALESCE(actual_end, ?),
-        updated_at = ?
-      WHERE id = ?`,
-      [targetStatus, targetStatus, supervisorId, notes || null, now, now, order.id]
-    );
-
-    // 2. Ghi nhật ký audit
-    const histId = `wo-hist-${Date.now()}`;
-    const reasonText = isApproved
-      ? `Nghiệm thu ĐẠT chuẩn kỹ thuật. Ghi chú: ${notes || 'Hoàn tất an toàn'}`
-      : `Nghiệm thu KHÔNG ĐẠT (Yêu cầu thi công lại). Lý do: ${notes || 'Chưa đạt tĩnh không an toàn'}`;
-
-    await runSql(
-      `INSERT INTO work_order_history (
-        id, work_order_id, actor_user_id, actor_name,
-        previous_status, new_status, action, reason, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [histId, order.id, supervisorId, supervisorName, order.status, targetStatus, isApproved ? 'VERIFIED' : 'REJECTED', reasonText, now]
-    );
-
-    // 3. P0: Giải phóng Thiết bị & Giảm tải Tổ đội nếu nghiệm thu ĐẠT
-    if (isApproved) {
-      // Tự động hoàn tất tất cả các cây PENDING còn lại khi Giám sát viên duyệt nghiệm thu ĐẠT toàn tuyến
-      await runSql(
-        `UPDATE work_order_items SET
-          status = 'COMPLETED',
-          completed_at = COALESCE(completed_at, ?),
-          completed_by = COALESCE(completed_by, ?),
-          notes = COALESCE(notes, 'Giám sát viên đã nghiệm thu đạt chuẩn an toàn kỹ thuật toàn tuyến')
-        WHERE work_order_id = ? AND status = 'PENDING'`,
-        [now, supervisorName, order.id]
-      );
-
-      // Cập nhật số lượng hoàn thành và tiến độ 100% cho lệnh công tác
-      await runSql(
+    let verifiedNotif = null;
+    await dbAdapter.transaction(async (tx) => {
+      // 1. Cập nhật trạng thái lệnh công tác
+      await tx.run(
         `UPDATE work_orders SET
-          completed_items = (SELECT COUNT(*) FROM work_order_items WHERE work_order_id = ? AND status = 'COMPLETED'),
-          progress_percent = 100,
+          status = ?,
+          workflow_status = ?,
+          supervisor_user_id = ?,
+          supervisor_notes = ?,
+          actual_end = COALESCE(actual_end, ?),
           updated_at = ?
         WHERE id = ?`,
-        [order.id, now, order.id]
+        [targetStatus, targetStatus, supervisorId, notes || null, now, now, order.id]
       );
 
-      // Giải phóng xe về AVAILABLE
-      await runSql(
-        `UPDATE equipment SET status = 'AVAILABLE', current_work_order_id = NULL, updated_at = ? WHERE current_work_order_id = ?`,
-        [now, order.id]
+      // 2. Ghi nhật ký audit
+      const histId = `wo-hist-${Date.now()}`;
+      const reasonText = isApproved
+        ? `Nghiệm thu ĐẠT chuẩn kỹ thuật. Ghi chú: ${notes || 'Hoàn tất an toàn'}`
+        : `Nghiệm thu KHÔNG ĐẠT (Yêu cầu thi công lại). Lý do: ${notes || 'Chưa đạt tĩnh không an toàn'}`;
+
+      await tx.run(
+        `INSERT INTO work_order_history (
+          id, work_order_id, actor_user_id, actor_name,
+          previous_status, new_status, action, reason, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [histId, order.id, supervisorId, supervisorName, order.status, targetStatus, isApproved ? 'VERIFIED' : 'REJECTED', reasonText, now]
       );
 
-      // Giảm tải tổ đội
-      if (order.assigned_team_id) {
-        await runSql(
-          `UPDATE teams SET active_work_orders_count = MAX(0, COALESCE(active_work_orders_count, 1) - 1), updated_at = ? WHERE id = ?`,
-          [now, order.assigned_team_id]
+      // 3. P0: Giải phóng Thiết bị & Giảm tải Tổ đội nếu nghiệm thu ĐẠT
+      if (isApproved) {
+        // Tự động hoàn tất tất cả các cây PENDING còn lại khi Giám sát viên duyệt nghiệm thu ĐẠT toàn tuyến
+        await tx.run(
+          `UPDATE work_order_items SET
+            status = 'COMPLETED',
+            completed_at = COALESCE(completed_at, ?),
+            completed_by = COALESCE(completed_by, ?),
+            notes = COALESCE(notes, 'Giám sát viên đã nghiệm thu đạt chuẩn an toàn kỹ thuật toàn tuyến')
+          WHERE work_order_id = ? AND status = 'PENDING'`,
+          [now, supervisorName, order.id]
         );
-      }
 
-      // 4. P0: Tự động ghi / xác nhận care_records kèm Deduplication Guard
-      const completedItems = await allSql(
-        'SELECT * FROM work_order_items WHERE work_order_id = ? AND status = "COMPLETED"',
-        [order.id]
-      );
-
-      const existingCare = await allSql(`SELECT COUNT(*) AS cCount FROM care_records WHERE work_order_id = ?`, [order.id]);
-      if (existingCare[0] && existingCare[0].cCount > 0) {
-        // Cập nhật các bản ghi hiện trường tạm PENDING_VERIFICATION sang CONFIRMED chính thức
-        await runSql(
-          `UPDATE care_records SET
-            anchor_status = 'CONFIRMED',
-            health_after = 'GOOD',
-            notes = notes || ' [Nghiệm thu đạt chuẩn bởi ' || ? || ']'
-          WHERE work_order_id = ?`,
-          [supervisorName, order.id]
+        // Cập nhật số lượng hoàn thành và tiến độ 100% cho lệnh công tác
+        await tx.run(
+          `UPDATE work_orders SET
+            completed_items = (SELECT COUNT(*) FROM work_order_items WHERE work_order_id = ? AND status = 'COMPLETED'),
+            progress_percent = 100,
+            updated_at = ?
+          WHERE id = ?`,
+          [order.id, now, order.id]
         );
-      } else {
-        if (completedItems && completedItems.length > 0) {
-          const actionType = order.type === 'PRUNING' ? 'Cắt tỉa' : (order.type === 'WATERING' ? 'Tưới nước' : 'Bón phân');
-          for (let idx = 0; idx < completedItems.length; idx++) {
-            const ci = completedItems[idx];
-            const careCode = `CARE-WO-${Date.now().toString().slice(-6)}-${idx + 1}`;
-            const rawTreeId = parseInt(ci.tree_id, 10) || 1;
-            const notesText = `Hoàn tất theo lệnh công tác [${order.code}] (${order.title}). Nghiệm thu bởi ${supervisorName}.`;
 
-            await runSql(
-              `INSERT INTO care_records (
-                care_code, tree_id, tree_code, staff_id, caretaker_name,
-                action_type, health_before, health_after, notes, image_after_url,
-                action_date, created_at, anchor_status, work_order_id, work_order_code
-              ) VALUES (?, ?, ?, ?, ?, ?, 'FAIR', 'GOOD', ?, ?, ?, ?, 'CONFIRMED', ?, ?)`,
+        // Giải phóng xe về AVAILABLE
+        await tx.run(
+          `UPDATE equipment SET status = 'AVAILABLE', current_work_order_id = NULL, updated_at = ? WHERE current_work_order_id = ?`,
+          [now, order.id]
+        );
+
+        // Giảm tải tổ đội
+        if (order.assigned_team_id) {
+          await tx.run(
+            `UPDATE teams SET active_work_orders_count = MAX(0, COALESCE(active_work_orders_count, 1) - 1), updated_at = ? WHERE id = ?`,
+            [now, order.assigned_team_id]
+          );
+        }
+
+        // 4. P0: Tự động ghi / xác nhận care_records kèm Deduplication Guard
+        const completedItems = await tx.all(
+          'SELECT * FROM work_order_items WHERE work_order_id = ? AND status = "COMPLETED"',
+          [order.id]
+        );
+
+        const existingCare = await tx.all(`SELECT COUNT(*) AS cCount FROM care_records WHERE work_order_id = ?`, [order.id]);
+        if (existingCare[0] && existingCare[0].cCount > 0) {
+          // Cập nhật các bản ghi hiện trường tạm PENDING_VERIFICATION sang CONFIRMED chính thức
+          await tx.run(
+            `UPDATE care_records SET
+              anchor_status = 'CONFIRMED',
+              health_after = 'GOOD',
+              notes = notes || ' [Nghiệm thu đạt chuẩn bởi ' || ? || ']'
+            WHERE work_order_id = ?`,
+            [supervisorName, order.id]
+          );
+        } else {
+          if (completedItems && completedItems.length > 0) {
+            const actionType = order.type === 'PRUNING' ? 'Cắt tỉa' : (order.type === 'WATERING' ? 'Tưới nước' : 'Bón phân');
+            for (let idx = 0; idx < completedItems.length; idx++) {
+              const ci = completedItems[idx];
+              const careCode = `CARE-WO-${Date.now().toString().slice(-6)}-${idx + 1}`;
+              const rawTreeId = parseInt(ci.tree_id, 10) || 1;
+              const notesText = `Hoàn tất theo lệnh công tác [${order.code}] (${order.title}). Nghiệm thu bởi ${supervisorName}.`;
+
+              await tx.run(
+                `INSERT INTO care_records (
+                  care_code, tree_id, tree_code, staff_id, caretaker_name,
+                  action_type, health_before, health_after, notes, image_after_url,
+                  action_date, created_at, anchor_status, work_order_id, work_order_code
+                ) VALUES (?, ?, ?, ?, ?, ?, 'FAIR', 'GOOD', ?, ?, ?, ?, 'CONFIRMED', ?, ?)`,
+                [
+                  careCode,
+                  rawTreeId,
+                  ci.tree_street_code || `CT-${rawTreeId}`,
+                  parseInt(order.assigned_team_id?.replace('team-', ''), 10) || 2,
+                  order.assigned_team_name || 'Đội Công Ích Đô Thị',
+                  actionType,
+                  notesText,
+                  ci.evidence_after_image_url || null,
+                  now,
+                  now,
+                  order.id,
+                  order.code
+                ]
+              );
+            }
+          }
+        }
+
+        // Cập nhật sức khỏe thực thể cây thật sau khi nghiệm thu
+        await tx.run(
+          `UPDATE trees SET health_status = 'Tốt', updated_at = ? WHERE id IN (SELECT tree_id FROM work_order_items WHERE work_order_id = ? AND status = 'COMPLETED')`,
+          [now, order.id]
+        );
+
+        // 4.1. Wave 4.9: Cập nhật tiến độ Chiến Dịch Mùa Bão & Xác nhận Nghiệm Thu
+        try {
+          const campRows = await tx.all(`SELECT * FROM campaigns WHERE type = 'STORM_PREPARATION' AND status != 'CLOSED' ORDER BY created_at DESC LIMIT 1`);
+          if (campRows.length > 0) {
+            const camp = campRows[0];
+            const completedCount = completedItems ? completedItems.length : 0;
+            const newResolved = Math.min(camp.total_detected_trees, (camp.resolved_trees || 0) + completedCount);
+            const newRemaining = Math.max(0, camp.total_detected_trees - newResolved);
+            const newStatus = newRemaining === 0 ? 'RESOLVED' : (newRemaining <= 50 ? 'NEAR_COMPLETION' : 'IN_PROGRESS');
+            let campHistory = [];
+            try { campHistory = JSON.parse(camp.history_json || '[]'); } catch { campHistory = []; }
+            campHistory.push({
+              timestamp: now,
+              event: newRemaining === 0 ? 'RESOLVED' : 'VERIFIED_BATCH',
+              details: `Nghiệm thu hoàn tất lệnh [${order.code}]: +${completedCount} cây được xác nhận an toàn. Còn tồn: ${newRemaining} cây.`
+            });
+
+            await tx.run(
+              `UPDATE campaigns SET
+                resolved_trees = ?,
+                verified_trees = ?,
+                remaining_trees = ?,
+                status = ?,
+                resolved_at = CASE WHEN ? = 'RESOLVED' THEN COALESCE(resolved_at, ?) ELSE resolved_at END,
+                history_json = ?,
+                updated_at = ?
+               WHERE id = ?`,
+              [newResolved, newResolved, newRemaining, newStatus, newStatus, now, JSON.stringify(campHistory), now, camp.id]
+            );
+          }
+        } catch (campErr) {
+          console.warn('⚠️ Cập nhật tiến độ chiến dịch khi nghiệm thu:', campErr.message);
+        }
+
+        // 5. Wave 3.3: Tự động đóng sự cố liên kết nếu nghiệm thu ĐẠT
+        if (order.incident_id) {
+          const incRows = await tx.all('SELECT * FROM incidents WHERE id = ?', [order.incident_id]);
+          if (incRows.length > 0) {
+            const inc = incRows[0];
+            await tx.run(
+              `UPDATE incidents SET
+                status = 'Đã hoàn thành',
+                resolved_at = COALESCE(resolved_at, ?),
+                work_order_id = COALESCE(work_order_id, ?)
+              WHERE id = ?`,
+              [now, order.id, inc.id]
+            );
+
+            await tx.run(
+              `INSERT INTO incident_updates (incident_id, actor_id, old_status, new_status, notes)
+               VALUES (?, ?, ?, 'Đã hoàn thành', ?)`,
               [
-                careCode,
-                rawTreeId,
-                ci.tree_street_code || `CT-${rawTreeId}`,
-                parseInt(order.assigned_team_id?.replace('team-', ''), 10) || 2,
-                order.assigned_team_name || 'Đội Công Ích Đô Thị',
-                actionType,
-                notesText,
-                ci.evidence_after_image_url || null,
-                now,
-                now,
-                order.id,
-                order.code
+                inc.id,
+                (user && user.id) ? user.id : null,
+                inc.status,
+                `Sự cố đã được hoàn tất xử lý qua lệnh công tác [${order.code}]. Nghiệm thu bởi ${supervisorName}.`
               ]
             );
           }
         }
+      } else {
+        // Khi Giám sát từ chối nghiệm thu, chuyển toàn bộ care_records tạm sang REJECTED
+        await tx.run(
+          `UPDATE care_records SET anchor_status = 'REJECTED', notes = notes || ' [Từ chối nghiệm thu: ' || ? || ']' WHERE work_order_id = ?`,
+          [notes || 'Yêu cầu làm lại', order.id]
+        );
       }
 
-      // Cập nhật sức khỏe thực thể cây thật sau khi nghiệm thu
-      await runSql(
-        `UPDATE trees SET health_status = 'Tốt', updated_at = ? WHERE id IN (SELECT tree_id FROM work_order_items WHERE work_order_id = ? AND status = 'COMPLETED')`,
-        [now, order.id]
-      );
-
-      // 4.1. Wave 4.9: Cập nhật tiến độ Chiến Dịch Mùa Bão & Xác nhận Nghiệm Thu
-      try {
-        const campRows = await allSql(`SELECT * FROM campaigns WHERE type = 'STORM_PREPARATION' AND status != 'CLOSED' ORDER BY created_at DESC LIMIT 1`);
-        if (campRows.length > 0) {
-          const camp = campRows[0];
-          const completedCount = completedItems ? completedItems.length : 0;
-          const newResolved = Math.min(camp.total_detected_trees, (camp.resolved_trees || 0) + completedCount);
-          const newRemaining = Math.max(0, camp.total_detected_trees - newResolved);
-          const newStatus = newRemaining === 0 ? 'RESOLVED' : (newRemaining <= 50 ? 'NEAR_COMPLETION' : 'IN_PROGRESS');
-          let campHistory = [];
-          try { campHistory = JSON.parse(camp.history_json || '[]'); } catch { campHistory = []; }
-          campHistory.push({
-            timestamp: now,
-            event: newRemaining === 0 ? 'RESOLVED' : 'VERIFIED_BATCH',
-            details: `Nghiệm thu hoàn tất lệnh [${order.code}]: +${completedCount} cây được xác nhận an toàn. Còn tồn: ${newRemaining} cây.`
-          });
-
-          await runSql(
-            `UPDATE campaigns SET
-              resolved_trees = ?,
-              verified_trees = ?,
-              remaining_trees = ?,
-              status = ?,
-              resolved_at = CASE WHEN ? = 'RESOLVED' THEN COALESCE(resolved_at, ?) ELSE resolved_at END,
-              history_json = ?,
-              updated_at = ?
-             WHERE id = ?`,
-            [newResolved, newResolved, newRemaining, newStatus, newStatus, now, JSON.stringify(campHistory), now, camp.id]
-          );
-        }
-      } catch (campErr) {
-        console.warn('⚠️ Cập nhật tiến độ chiến dịch khi nghiệm thu:', campErr.message);
-      }
-
-      // 5. Wave 3.3: Tự động đóng sự cố liên kết nếu nghiệm thu ĐẠT
-      if (order.incident_id) {
-        const incRows = await allSql('SELECT * FROM incidents WHERE id = ?', [order.incident_id]);
-        if (incRows.length > 0) {
-          const inc = incRows[0];
-          await runSql(
-            `UPDATE incidents SET
-              status = 'Đã hoàn thành',
-              resolved_at = COALESCE(resolved_at, ?),
-              work_order_id = COALESCE(work_order_id, ?)
-            WHERE id = ?`,
-            [now, order.id, inc.id]
-          );
-
-          await runSql(
-            `INSERT INTO incident_updates (incident_id, actor_id, old_status, new_status, notes)
-             VALUES (?, ?, ?, 'Đã hoàn thành', ?)`,
-            [
-              inc.id,
-              (user && user.id) ? user.id : null,
-              inc.status,
-              `Sự cố đã được hoàn tất xử lý qua lệnh công tác [${order.code}]. Nghiệm thu bởi ${supervisorName}.`
-            ]
-          );
+      // 6. Tạo Persistent Notification cho Lãnh đạo / Giám sát trong transaction (Wave 3.2 Atomicity)
+      if (isApproved) {
+        try {
+          verifiedNotif = await notificationService.createNotification({
+            targetRole: 'ADMIN',
+            title: 'Nghiệm thu hoàn tất lệnh công tác',
+            message: `Lệnh công tác [${order.code}] đã được nghiệm thu hoàn tất và ghi nhận vào cơ sở dữ liệu.`,
+            type: 'WORK_ORDER_COMPLETED',
+            severity: 'SUCCESS',
+            entityType: 'WORK_ORDER',
+            entityId: order.id,
+            linkTab: 'work_orders',
+            linkId: order.id,
+          }, tx.run);
+        } catch (notifErr) {
+          console.warn('⚠️ Không thể lưu notification nghiệm thu:', notifErr.message);
         }
       }
-    } else {
-      // Khi Giám sát từ chối nghiệm thu, chuyển toàn bộ care_records tạm sang REJECTED
-      await runSql(
-        `UPDATE care_records SET anchor_status = 'REJECTED', notes = notes || ' [Từ chối nghiệm thu: ' || ? || ']' WHERE work_order_id = ?`,
-        [notes || 'Yêu cầu làm lại', order.id]
-      );
-    }
-
-    // 6. Tạo Persistent Notification cho Lãnh đạo / Giám sát trong transaction (Wave 3.2 Atomicity)
-    let verifiedNotif = null;
-    if (isApproved) {
-      try {
-        verifiedNotif = await notificationService.createNotification({
-          targetRole: 'ADMIN',
-          title: 'Nghiệm thu hoàn tất lệnh công tác',
-          message: `Lệnh công tác [${order.code}] đã được nghiệm thu hoàn tất và ghi nhận vào cơ sở dữ liệu.`,
-          type: 'WORK_ORDER_COMPLETED',
-          severity: 'SUCCESS',
-          entityType: 'WORK_ORDER',
-          entityId: order.id,
-          linkTab: 'work_orders',
-          linkId: order.id,
-        }, runSql);
-      } catch (notifErr) {
-        console.warn('⚠️ Không thể lưu notification nghiệm thu:', notifErr.message);
-      }
-    }
-
-    await runSql('COMMIT');
+    });
 
     const updatedRows = await allSql('SELECT * FROM work_orders WHERE id = ?', [order.id]);
     const updatedOrder = mapWorkOrderFromRow(updatedRows[0]);
 
-    // ⚡ SSE BROADCAST (Phát sự kiện hoàn thành nghiệm thu lệnh & giải phóng xe)
+    // ⚡ SSE BROADCAST & CACHE INVALIDATION (Phát sự kiện hoàn thành nghiệm thu lệnh & giải phóng xe)
+    await cacheService.invalidateDashboardStats();
     sseService.broadcast({
       eventType: 'work_order.completed',
       entityType: 'work_order',
@@ -1507,7 +1480,6 @@ exports.verifyWorkOrder = async (req, res) => {
       data: updatedOrder
     });
   } catch (err) {
-    await runSql('ROLLBACK').catch(() => {});
     res.status(500).json({ success: false, error: err.message });
   }
 };
@@ -1579,169 +1551,175 @@ exports.createEmergencyStormOrders = async (req, res) => {
     let totalTreesCount = 0;
 
     for (const corr of targetCorridors) {
-      await runSql('BEGIN IMMEDIATE TRANSACTION');
       try {
-        // Concurrency Guard: Kiểm tra lại xem tiến trình song song khác đã tạo chưa
-        const concurrentCheck = await allSql(
-          `SELECT id FROM work_orders WHERE route_id = ? AND type = 'PRUNING' AND status IN (${openStatusesPlaceholders})`,
-          [corr.id, ...openStatuses]
-        );
-        if (concurrentCheck.length > 0) {
-          await runSql('ROLLBACK');
+        const result = await dbAdapter.transaction(async (tx) => {
+          // Concurrency Guard: Kiểm tra lại xem tiến trình song song khác đã tạo chưa
+          const concurrentCheck = await tx.all(
+            `SELECT id FROM work_orders WHERE route_id = ? AND type = 'PRUNING' AND status IN (${openStatusesPlaceholders})`,
+            [corr.id, ...openStatuses]
+          );
+          if (concurrentCheck.length > 0) {
+            return { skipped: true };
+          }
+
+          // 1. Tính tổng cây rủi ro giông lốc trên tuyến để xác định backlog
+          const totalRiskResult = await tx.all(
+            `SELECT COUNT(*) AS totalRiskTrees FROM trees
+             WHERE (address LIKE ? OR location_name LIKE ?)
+               AND (height_meter >= 7 OR diameter_cm >= 25)
+               AND status != 'REMOVED'`,
+            [`%${corr.searchKeyword}%`, `%${corr.searchKeyword}%`]
+          );
+          const totalRiskTrees = totalRiskResult[0]?.totalRiskTrees || 0;
+
+          // 2. Lấy 25 cây nguy cấp nhất cho Đợt 1
+          let batchTrees = await tx.all(
+            `SELECT id, tree_code, species, location_name, address, height_meter, diameter_cm, health_status
+             FROM trees
+             WHERE (address LIKE ? OR location_name LIKE ?)
+               AND (height_meter >= 7 OR diameter_cm >= 25)
+               AND status != 'REMOVED'
+             ORDER BY height_meter DESC, diameter_cm DESC
+             LIMIT 25`,
+            [`%${corr.searchKeyword}%`, `%${corr.searchKeyword}%`]
+          );
+
+          if (!batchTrees || batchTrees.length === 0) {
+            batchTrees = await tx.all(
+              `SELECT id, tree_code, species, location_name, address, height_meter, diameter_cm, health_status
+               FROM trees
+               WHERE (height_meter >= 7 OR diameter_cm >= 25) AND status != 'REMOVED'
+               ORDER BY height_meter DESC LIMIT 20`
+            );
+          }
+
+          const backlogCount = Math.max(0, totalRiskTrees - batchTrees.length);
+          const totalBatches = Math.ceil(totalRiskTrees / 25) || 1;
+
+          // 3. Dynamic Assignment: Tìm tổ đội và xe thang phù hợp nhất
+          const match = await findDynamicTeamAndEquipment({
+            taskType: 'PRUNING',
+            requiredCapabilities: ['HEAVY_PRUNING', 'AERIAL_PLATFORM'],
+            zoneId: corr.zoneId,
+          });
+
+          const pruneTeam = match.team;
+          const ladderTruck = match.equipment;
+
+          const orderId = `wo-storm-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
+          const orderCode = `WO-STORM-${corr.code}-${Date.now().toString().slice(-4)}`;
+          const title = `[KHẨN CẤP MÙA BÃO] Cắt tỉa hạ tán giải tỏa hiểm họa - ${corr.name}`;
+          const desc = `Chiến dịch cắt tỉa hạ độ cao giải tỏa rủi ro giông lốc theo cấp bách đô thị. Đợt 1/${totalBatches} gồm ${batchTrees.length} cây ưu tiên cao trên trục ${corr.name} (Tồn đọng tuyến: ${backlogCount} cây).`;
+
+          await tx.run(
+            `INSERT INTO work_orders (
+              id, code, title, description, type, priority, scope_type,
+              zone_id, route_id, route_corridor_name,
+              status, workflow_status, scheduled_start, scheduled_end,
+              required_capabilities, required_equipment_ids,
+              assigned_team_id, assigned_team_name,
+              assigned_vehicle_name, assigned_vehicle_plate,
+              total_items, completed_items, skipped_items, failed_items, progress_percent,
+              sla_target_minutes, is_overdue, created_by_user_id, created_at, updated_at,
+              batch_index, total_batches, backlog_trees_count, campaign_id
+            ) VALUES (?, ?, ?, ?, 'PRUNING', 'CRITICAL', 'ROUTE', ?, ?, ?, 'ASSIGNED', 'ASSIGNED', ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, 120, 0, ?, ?, ?, 1, ?, ?, ?)`,
+            [
+              orderId,
+              orderCode,
+              title,
+              desc,
+              corr.zoneId,
+              corr.id,
+              corr.name,
+              now,
+              new Date(Date.now() + 4 * 3600 * 1000).toISOString(),
+              JSON.stringify(['HEAVY_PRUNING', 'AERIAL_PLATFORM']),
+              JSON.stringify(ladderTruck ? [ladderTruck.id] : []),
+              pruneTeam ? pruneTeam.id : 'team-prune-1',
+              pruneTeam ? pruneTeam.name : 'Tổ Cơ Giới Cắt Tỉa',
+              ladderTruck ? ladderTruck.name : 'Xe Thang Tự Hành Nâng Cao',
+              ladderTruck ? ladderTruck.plate_number : '65A-0892',
+              batchTrees.length,
+              actorId,
+              now,
+              now,
+              totalBatches,
+              backlogCount,
+              activeCampaign ? activeCampaign.id : null
+            ]
+          );
+
+          // Khóa xe cơ giới & Tăng tải tổ đội trong SQLite
+          if (ladderTruck) {
+            await tx.run(
+              `UPDATE equipment SET status = 'IN_USE', current_work_order_id = ?, updated_at = ? WHERE id = ?`,
+              [orderId, now, ladderTruck.id]
+            );
+          }
+          if (pruneTeam) {
+            await tx.run(
+              `UPDATE teams SET active_work_orders_count = COALESCE(active_work_orders_count, 0) + 1, updated_at = ? WHERE id = ?`,
+              [now, pruneTeam.id]
+            );
+          }
+
+          // Tạo danh sách checklist cây
+          for (let i = 0; i < batchTrees.length; i++) {
+            const t = batchTrees[i];
+            await tx.run(
+              `INSERT INTO work_order_items (
+                id, work_order_id, tree_id, tree_street_code, tree_display_name,
+                house_milestone, sequence, status, created_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)`,
+              [
+                `wo-item-${orderId}-${i + 1}`,
+                orderId,
+                String(t.id),
+                t.tree_code || `CT-${t.id}`,
+                t.species || `Cây xanh #${t.id}`,
+                t.location_name || corr.name,
+                i + 1,
+                now,
+              ]
+            );
+          }
+
+          const histId = `wo-hist-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+          await tx.run(
+            `INSERT INTO work_order_history (
+              id, work_order_id, actor_user_id, actor_name,
+              previous_status, new_status, action, reason, created_at
+            ) VALUES (?, ?, ?, ?, 'DRAFT', 'ASSIGNED', 'CREATE', 'Khởi tạo Chiến Dịch Cắt Tỉa Khẩn Cấp Mùa Bão (Khóa xe & Phân bổ tự động)', ?)`,
+            [histId, orderId, actorId, actorName, now]
+          );
+
+          return {
+            skipped: false,
+            order: {
+              id: orderId,
+              code: orderCode,
+              title,
+              routeCorridorName: corr.name,
+              totalItems: batchTrees.length,
+              priority: 'CRITICAL',
+              status: 'ASSIGNED',
+              assignedTeamName: pruneTeam ? pruneTeam.name : 'Tổ Cắt Tỉa',
+              assignedVehiclePlate: ladderTruck ? ladderTruck.plate_number : null,
+              batchIndex: 1,
+              totalBatches,
+              backlogTreesCount: backlogCount
+            },
+            itemsCount: batchTrees.length
+          };
+        });
+
+        if (result.skipped) {
           skippedRoutes.push(corr.name);
           continue;
         }
-
-        // 1. Tính tổng cây rủi ro giông lốc trên tuyến để xác định backlog
-        const totalRiskResult = await allSql(
-          `SELECT COUNT(*) AS totalRiskTrees FROM trees
-           WHERE (address LIKE ? OR location_name LIKE ?)
-             AND (height_meter >= 7 OR diameter_cm >= 25)
-             AND status != 'REMOVED'`,
-          [`%${corr.searchKeyword}%`, `%${corr.searchKeyword}%`]
-        );
-        const totalRiskTrees = totalRiskResult[0]?.totalRiskTrees || 0;
-
-        // 2. Lấy 25 cây nguy cấp nhất cho Đợt 1
-        let batchTrees = await allSql(
-          `SELECT id, tree_code, species, location_name, address, height_meter, diameter_cm, health_status
-           FROM trees
-           WHERE (address LIKE ? OR location_name LIKE ?)
-             AND (height_meter >= 7 OR diameter_cm >= 25)
-             AND status != 'REMOVED'
-           ORDER BY height_meter DESC, diameter_cm DESC
-           LIMIT 25`,
-          [`%${corr.searchKeyword}%`, `%${corr.searchKeyword}%`]
-        );
-
-        if (!batchTrees || batchTrees.length === 0) {
-          batchTrees = await allSql(
-            `SELECT id, tree_code, species, location_name, address, height_meter, diameter_cm, health_status
-             FROM trees
-             WHERE (height_meter >= 7 OR diameter_cm >= 25) AND status != 'REMOVED'
-             ORDER BY height_meter DESC LIMIT 20`
-          );
-        }
-
-        const backlogCount = Math.max(0, totalRiskTrees - batchTrees.length);
-        const totalBatches = Math.ceil(totalRiskTrees / 25) || 1;
-
-        // 3. Dynamic Assignment: Tìm tổ đội và xe thang phù hợp nhất
-        const match = await findDynamicTeamAndEquipment({
-          taskType: 'PRUNING',
-          requiredCapabilities: ['HEAVY_PRUNING', 'AERIAL_PLATFORM'],
-          zoneId: corr.zoneId,
-        });
-
-        const pruneTeam = match.team;
-        const ladderTruck = match.equipment;
-
-        const orderId = `wo-storm-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
-        const orderCode = `WO-STORM-${corr.code}-${Date.now().toString().slice(-4)}`;
-        const title = `[KHẨN CẤP MÙA BÃO] Cắt tỉa hạ tán giải tỏa hiểm họa - ${corr.name}`;
-        const desc = `Chiến dịch cắt tỉa hạ độ cao giải tỏa rủi ro giông lốc theo cấp bách đô thị. Đợt 1/${totalBatches} gồm ${batchTrees.length} cây ưu tiên cao trên trục ${corr.name} (Tồn đọng tuyến: ${backlogCount} cây).`;
-
-        await runSql(
-          `INSERT INTO work_orders (
-            id, code, title, description, type, priority, scope_type,
-            zone_id, route_id, route_corridor_name,
-            status, workflow_status, scheduled_start, scheduled_end,
-            required_capabilities, required_equipment_ids,
-            assigned_team_id, assigned_team_name,
-            assigned_vehicle_name, assigned_vehicle_plate,
-            total_items, completed_items, skipped_items, failed_items, progress_percent,
-            sla_target_minutes, is_overdue, created_by_user_id, created_at, updated_at,
-            batch_index, total_batches, backlog_trees_count, campaign_id
-          ) VALUES (?, ?, ?, ?, 'PRUNING', 'CRITICAL', 'ROUTE', ?, ?, ?, 'ASSIGNED', 'ASSIGNED', ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, 120, 0, ?, ?, ?, 1, ?, ?, ?)`,
-          [
-            orderId,
-            orderCode,
-            title,
-            desc,
-            corr.zoneId,
-            corr.id,
-            corr.name,
-            now,
-            new Date(Date.now() + 4 * 3600 * 1000).toISOString(),
-            JSON.stringify(['HEAVY_PRUNING', 'AERIAL_PLATFORM']),
-            JSON.stringify(ladderTruck ? [ladderTruck.id] : []),
-            pruneTeam ? pruneTeam.id : 'team-prune-1',
-            pruneTeam ? pruneTeam.name : 'Tổ Cơ Giới Cắt Tỉa',
-            ladderTruck ? ladderTruck.name : 'Xe Thang Tự Hành Nâng Cao',
-            ladderTruck ? ladderTruck.plate_number : '65A-0892',
-            batchTrees.length,
-            actorId,
-            now,
-            now,
-            totalBatches,
-            backlogCount,
-            activeCampaign ? activeCampaign.id : null
-          ]
-        );
-
-        // Khóa xe cơ giới & Tăng tải tổ đội trong SQLite
-        if (ladderTruck) {
-          await runSql(
-            `UPDATE equipment SET status = 'IN_USE', current_work_order_id = ?, updated_at = ? WHERE id = ?`,
-            [orderId, now, ladderTruck.id]
-          );
-        }
-        if (pruneTeam) {
-          await runSql(
-            `UPDATE teams SET active_work_orders_count = COALESCE(active_work_orders_count, 0) + 1, updated_at = ? WHERE id = ?`,
-            [now, pruneTeam.id]
-          );
-        }
-
-        // Tạo danh sách checklist cây
-        for (let i = 0; i < batchTrees.length; i++) {
-          const t = batchTrees[i];
-          await runSql(
-            `INSERT INTO work_order_items (
-              id, work_order_id, tree_id, tree_street_code, tree_display_name,
-              house_milestone, sequence, status, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)`,
-            [
-              `wo-item-${orderId}-${i + 1}`,
-              orderId,
-              String(t.id),
-              t.tree_code || `CT-${t.id}`,
-              t.species || `Cây xanh #${t.id}`,
-              t.location_name || corr.name,
-              i + 1,
-              now,
-            ]
-          );
-        }
-
-        const histId = `wo-hist-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-        await runSql(
-          `INSERT INTO work_order_history (
-            id, work_order_id, actor_user_id, actor_name,
-            previous_status, new_status, action, reason, created_at
-          ) VALUES (?, ?, ?, ?, 'DRAFT', 'ASSIGNED', 'CREATE', 'Khởi tạo Chiến Dịch Cắt Tỉa Khẩn Cấp Mùa Bão (Khóa xe & Phân bổ tự động)', ?)`,
-          [histId, orderId, actorId, actorName, now]
-        );
-
-        await runSql('COMMIT');
-
-        createdOrders.push({
-          id: orderId,
-          code: orderCode,
-          title,
-          routeCorridorName: corr.name,
-          totalItems: batchTrees.length,
-          priority: 'CRITICAL',
-          status: 'ASSIGNED',
-          assignedTeamName: pruneTeam ? pruneTeam.name : 'Tổ Cắt Tỉa',
-          assignedVehiclePlate: ladderTruck ? ladderTruck.plate_number : null,
-          batchIndex: 1,
-          totalBatches,
-          backlogTreesCount: backlogCount
-        });
-        totalTreesCount += batchTrees.length;
+        createdOrders.push(result.order);
+        totalTreesCount += result.itemsCount;
       } catch (subErr) {
-        await runSql('ROLLBACK').catch(() => {});
         console.error('Error creating storm order for corridor:', corr.name, subErr);
       }
     }
@@ -1910,145 +1888,151 @@ exports.runAutoScheduleOrders = async (req, res) => {
         searchKeyword: 'Hòa Bình'
       };
 
-      await runSql('BEGIN IMMEDIATE TRANSACTION');
       try {
-        // Concurrency Guard
-        const concurrentCheck = await allSql(
-          `SELECT id FROM work_orders WHERE route_id = ? AND type = ? AND status IN (${openStatusesPlaceholders})`,
-          [corridor.id, rule.task_type, ...openStatuses]
-        );
-        if (concurrentCheck.length > 0) {
-          await runSql('ROLLBACK');
-          skippedRules.push(rule);
-          continue;
-        }
-
-        let rTrees = await allSql(
-          `SELECT id, tree_code, species, location_name FROM trees
-           WHERE (address LIKE ? OR location_name LIKE ?) AND status != 'REMOVED'
-           LIMIT 20`,
-          [`%${corridor.searchKeyword}%`, `%${corridor.searchKeyword}%`]
-        );
-        const treesList = rTrees && rTrees.length > 0 ? rTrees : [];
-
-        // Parse capabilities yêu cầu
-        let ruleCapabilities = [];
-        try {
-          ruleCapabilities = JSON.parse(rule.required_capabilities || '[]');
-        } catch (e) {
-          ruleCapabilities = [];
-        }
-
-        // Dynamic Matching theo đúng loại công việc & khu vực
-        const match = await findDynamicTeamAndEquipment({
-          taskType: rule.task_type,
-          requiredCapabilities: ruleCapabilities,
-          zoneId: corridor.zoneId
-        });
-
-        const assignedTeam = match.team;
-        const assignedEquipment = match.equipment;
-
-        const orderId = `wo-sched-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
-        const orderCode = `WO-AUTO-${corridor.code}-${Date.now().toString().slice(-4)}`;
-        const title = `[Tự Động Theo Lịch] ${rule.name} - ${corridor.name}`;
-
-        await runSql(
-          `INSERT INTO work_orders (
-            id, code, title, description, type, priority, scope_type,
-            zone_id, route_id, route_corridor_name,
-            status, workflow_status, scheduled_start, scheduled_end,
-            required_capabilities, required_equipment_ids,
-            assigned_team_id, assigned_team_name,
-            assigned_vehicle_name, assigned_vehicle_plate,
-            total_items, completed_items, skipped_items, failed_items, progress_percent,
-            sla_target_minutes, is_overdue, created_by_user_id, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, 'ROUTE', ?, ?, ?, 'ASSIGNED', 'ASSIGNED', ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, 240, 0, ?, ?, ?)`,
-          [
-            orderId,
-            orderCode,
-            title,
-            `Tự động tạo theo quy tắc bảo dưỡng định kỳ đô thị (SQLite): ${rule.name}`,
-            rule.task_type,
-            rule.priority,
-            corridor.zoneId,
-            corridor.id,
-            corridor.name,
-            now,
-            new Date(Date.now() + 6 * 3600 * 1000).toISOString(),
-            JSON.stringify(ruleCapabilities),
-            JSON.stringify(assignedEquipment ? [assignedEquipment.id] : []),
-            assignedTeam ? assignedTeam.id : null,
-            assignedTeam ? assignedTeam.name : 'Đội Chăm Sóc Đô Thị',
-            assignedEquipment ? assignedEquipment.name : null,
-            assignedEquipment ? assignedEquipment.plate_number : null,
-            treesList.length,
-            actorId,
-            now,
-            now,
-          ]
-        );
-
-        // Khóa thiết bị nếu có
-        if (assignedEquipment) {
-          await runSql(
-            `UPDATE equipment SET status = 'IN_USE', current_work_order_id = ?, updated_at = ? WHERE id = ?`,
-            [orderId, now, assignedEquipment.id]
+        const result = await dbAdapter.transaction(async (tx) => {
+          // Concurrency Guard
+          const concurrentCheck = await tx.all(
+            `SELECT id FROM work_orders WHERE route_id = ? AND type = ? AND status IN (${openStatusesPlaceholders})`,
+            [corridor.id, rule.task_type, ...openStatuses]
           );
-        }
+          if (concurrentCheck.length > 0) {
+            return { skipped: true };
+          }
 
-        // Tăng tải cho tổ đội
-        if (assignedTeam) {
-          await runSql(
-            `UPDATE teams SET active_work_orders_count = COALESCE(active_work_orders_count, 0) + 1, updated_at = ? WHERE id = ?`,
-            [now, assignedTeam.id]
+          let rTrees = await tx.all(
+            `SELECT id, tree_code, species, location_name FROM trees
+             WHERE (address LIKE ? OR location_name LIKE ?) AND status != 'REMOVED'
+             LIMIT 20`,
+            [`%${corridor.searchKeyword}%`, `%${corridor.searchKeyword}%`]
           );
-        }
+          const treesList = rTrees && rTrees.length > 0 ? rTrees : [];
 
-        for (let i = 0; i < treesList.length; i++) {
-          const t = treesList[i];
-          await runSql(
-            `INSERT INTO work_order_items (
-              id, work_order_id, tree_id, tree_street_code, tree_display_name,
-              house_milestone, sequence, status, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)`,
+          // Parse capabilities yêu cầu
+          let ruleCapabilities = [];
+          try {
+            ruleCapabilities = JSON.parse(rule.required_capabilities || '[]');
+          } catch (e) {
+            ruleCapabilities = [];
+          }
+
+          // Dynamic Matching theo đúng loại công việc & khu vực
+          const match = await findDynamicTeamAndEquipment({
+            taskType: rule.task_type,
+            requiredCapabilities: ruleCapabilities,
+            zoneId: corridor.zoneId
+          });
+
+          const assignedTeam = match.team;
+          const assignedEquipment = match.equipment;
+
+          const orderId = `wo-sched-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
+          const orderCode = `WO-AUTO-${corridor.code}-${Date.now().toString().slice(-4)}`;
+          const title = `[Tự Động Theo Lịch] ${rule.name} - ${corridor.name}`;
+
+          await tx.run(
+            `INSERT INTO work_orders (
+              id, code, title, description, type, priority, scope_type,
+              zone_id, route_id, route_corridor_name,
+              status, workflow_status, scheduled_start, scheduled_end,
+              required_capabilities, required_equipment_ids,
+              assigned_team_id, assigned_team_name,
+              assigned_vehicle_name, assigned_vehicle_plate,
+              total_items, completed_items, skipped_items, failed_items, progress_percent,
+              sla_target_minutes, is_overdue, created_by_user_id, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, 'ROUTE', ?, ?, ?, 'ASSIGNED', 'ASSIGNED', ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, 240, 0, ?, ?, ?)`,
             [
-              `wo-item-${orderId}-${i + 1}`,
               orderId,
-              String(t.id),
-              t.tree_code || `CT-${t.id}`,
-              t.species || `Cây xanh #${t.id}`,
-              t.location_name || corridor.name,
-              i + 1,
+              orderCode,
+              title,
+              `Tự động tạo theo quy tắc bảo dưỡng định kỳ đô thị (SQLite): ${rule.name}`,
+              rule.task_type,
+              rule.priority,
+              corridor.zoneId,
+              corridor.id,
+              corridor.name,
+              now,
+              new Date(Date.now() + 6 * 3600 * 1000).toISOString(),
+              JSON.stringify(ruleCapabilities),
+              JSON.stringify(assignedEquipment ? [assignedEquipment.id] : []),
+              assignedTeam ? assignedTeam.id : null,
+              assignedTeam ? assignedTeam.name : 'Đội Chăm Sóc Đô Thị',
+              assignedEquipment ? assignedEquipment.name : null,
+              assignedEquipment ? assignedEquipment.plate_number : null,
+              treesList.length,
+              actorId,
+              now,
               now,
             ]
           );
-        }
 
-        const histId = `wo-hist-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-        await runSql(
-          `INSERT INTO work_order_history (
-            id, work_order_id, actor_user_id, actor_name,
-            previous_status, new_status, action, reason, created_at
-          ) VALUES (?, ?, ?, ?, 'DRAFT', 'ASSIGNED', 'CREATE', 'Lập lịch tự động bởi Auto-Scheduler Engine (Quy tắc SQLite)', ?)`,
-          [histId, orderId, actorId, actorName, now]
-        );
+          // Khóa thiết bị nếu có
+          if (assignedEquipment) {
+            await tx.run(
+              `UPDATE equipment SET status = 'IN_USE', current_work_order_id = ?, updated_at = ? WHERE id = ?`,
+              [orderId, now, assignedEquipment.id]
+            );
+          }
 
-        await runSql('COMMIT');
+          // Tăng tải cho tổ đội
+          if (assignedTeam) {
+            await tx.run(
+              `UPDATE teams SET active_work_orders_count = COALESCE(active_work_orders_count, 0) + 1, updated_at = ? WHERE id = ?`,
+              [now, assignedTeam.id]
+            );
+          }
 
-        createdOrders.push({
-          id: orderId,
-          code: orderCode,
-          title,
-          routeCorridorName: corridor.name,
-          type: rule.task_type,
-          totalItems: treesList.length,
-          assignedTeamName: assignedTeam ? assignedTeam.name : null,
-          assignedVehiclePlate: assignedEquipment ? assignedEquipment.plate_number : null
+          for (let i = 0; i < treesList.length; i++) {
+            const t = treesList[i];
+            await tx.run(
+              `INSERT INTO work_order_items (
+                id, work_order_id, tree_id, tree_street_code, tree_display_name,
+                house_milestone, sequence, status, created_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)`,
+              [
+                `wo-item-${orderId}-${i + 1}`,
+                orderId,
+                String(t.id),
+                t.tree_code || `CT-${t.id}`,
+                t.species || `Cây xanh #${t.id}`,
+                t.location_name || corridor.name,
+                i + 1,
+                now,
+              ]
+            );
+          }
+
+          const histId = `wo-hist-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+          await tx.run(
+            `INSERT INTO work_order_history (
+              id, work_order_id, actor_user_id, actor_name,
+              previous_status, new_status, action, reason, created_at
+            ) VALUES (?, ?, ?, ?, 'DRAFT', 'ASSIGNED', 'CREATE', 'Lập lịch tự động bởi Auto-Scheduler Engine (Quy tắc SQLite)', ?)`,
+            [histId, orderId, actorId, actorName, now]
+          );
+
+          return {
+            skipped: false,
+            order: {
+              id: orderId,
+              code: orderCode,
+              title,
+              routeCorridorName: corridor.name,
+              type: rule.task_type,
+              totalItems: treesList.length,
+              assignedTeamName: assignedTeam ? assignedTeam.name : null,
+              assignedVehiclePlate: assignedEquipment ? assignedEquipment.plate_number : null
+            },
+            itemsCount: treesList.length
+          };
         });
-        totalTrees += treesList.length;
+
+        if (result.skipped) {
+          skippedRules.push(rule);
+          continue;
+        }
+        createdOrders.push(result.order);
+        totalTrees += result.itemsCount;
       } catch (rErr) {
-        await runSql('ROLLBACK').catch(() => {});
         console.error('Error creating auto-schedule order for rule:', rule.name, rErr);
       }
     }
@@ -2352,99 +2336,104 @@ exports.batchCompleteItems = async (req, res) => {
   }
 
   try {
-    await runSql('BEGIN TRANSACTION');
+    const txResult = await dbAdapter.transaction(async (tx) => {
+      const placeholders = itemIds.map(() => '?').join(',');
+      const items = await tx.all(`SELECT * FROM work_order_items WHERE id IN (${placeholders})`, itemIds);
 
-    const placeholders = itemIds.map(() => '?').join(',');
-    const items = await allSql(`SELECT * FROM work_order_items WHERE id IN (${placeholders})`, itemIds);
+      if (items.length === 0) {
+        return { notFound: true };
+      }
 
-    if (items.length === 0) {
-      await runSql('ROLLBACK');
+      const orderId = items[0].work_order_id;
+      const parentOrders = await tx.all(`SELECT * FROM work_orders WHERE id = ?`, [orderId]);
+      const parentOrder = parentOrders[0];
+      const actionType = parentOrder?.type === 'PRUNING' ? 'Cắt tỉa' : (parentOrder?.type === 'WATERING' ? 'Tưới nước' : 'Bón phân');
+
+      for (const item of items) {
+        await tx.run(
+          `UPDATE work_order_items SET
+            status = ?,
+            notes = COALESCE(?, notes),
+            evidence_after_image_url = COALESCE(?, evidence_after_image_url),
+            completed_at = ?,
+            completed_by = ?,
+            completed_by_user_id = ?
+          WHERE id = ?`,
+          [status, notes || null, evidenceImageUrl || null, now, completedByName, completedByUserId, item.id]
+        );
+
+        if (status === 'COMPLETED') {
+          const rawTreeId = parseInt(item.tree_id, 10) || 1;
+          const existingCare = await tx.all(`SELECT id FROM care_records WHERE work_order_id = ? AND tree_id = ?`, [orderId, rawTreeId]);
+          if (existingCare.length === 0) {
+            const careCode = `CARE-WO-${Date.now().toString().slice(-6)}-${item.sequence || Math.floor(Math.random() * 1000)}`;
+            const notesText = notes || `Hoàn tất thi công hiện trường theo lệnh [${parentOrder?.code || orderId}].`;
+            await tx.run(
+              `INSERT INTO care_records (
+                care_code, tree_id, tree_code, staff_id, caretaker_name,
+                action_type, health_before, health_after, notes, image_after_url,
+                action_date, created_at, anchor_status, work_order_id, work_order_code
+              ) VALUES (?, ?, ?, ?, ?, ?, 'FAIR', 'FAIR', ?, ?, ?, ?, 'PENDING_VERIFICATION', ?, ?)`,
+              [
+                careCode,
+                rawTreeId,
+                item.tree_street_code || `CT-${rawTreeId}`,
+                parseInt(completedByUserId, 10) || 1,
+                completedByName,
+                actionType,
+                notesText,
+                evidenceImageUrl || item.evidence_after_image_url || null,
+                now,
+                now,
+                orderId,
+                parentOrder?.code || 'WO-STORM'
+              ]
+            );
+          }
+        }
+      }
+
+      const siblingItems = await tx.all(`SELECT status FROM work_order_items WHERE work_order_id = ?`, [orderId]);
+      const total = siblingItems.length;
+      const completed = siblingItems.filter((i) => i.status === 'COMPLETED').length;
+      const skipped = siblingItems.filter((i) => i.status === 'SKIPPED').length;
+      const failed = siblingItems.filter((i) => i.status === 'FAILED' || i.status === 'NEEDS_FOLLOW_UP').length;
+      const progress = total > 0 ? Math.round(((completed + skipped) / total) * 100) : 0;
+      const allHandled = (completed + skipped + failed) >= total && total > 0;
+
+      let nextOrderStatusSql = '';
+      const updateParams = [total, completed, skipped, failed, progress, now];
+
+      if (allHandled) {
+        nextOrderStatusSql = ", status = CASE WHEN status = 'IN_PROGRESS' THEN 'SUBMITTED_FOR_REVIEW' ELSE status END, workflow_status = CASE WHEN workflow_status = 'IN_PROGRESS' THEN 'SUBMITTED_FOR_REVIEW' ELSE workflow_status END, actual_end = COALESCE(actual_end, ?)";
+        updateParams.push(now);
+      }
+      updateParams.push(orderId);
+
+      await tx.run(
+        `UPDATE work_orders SET
+          total_items = ?,
+          completed_items = ?,
+          skipped_items = ?,
+          failed_items = ?,
+          progress_percent = ?,
+          updated_at = ?
+          ${nextOrderStatusSql}
+        WHERE id = ?`,
+        updateParams
+      );
+
+      const updatedOrderRows = await tx.all(`SELECT * FROM work_orders WHERE id = ?`, [orderId]);
+      const updatedOrder = mapWorkOrderFromRow(updatedOrderRows[0]);
+      return { notFound: false, itemsCount: items.length, orderId, total, completed, progress, updatedOrder };
+    });
+
+    if (txResult.notFound) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy các mục công việc yêu cầu.' });
     }
 
-    const orderId = items[0].work_order_id;
-    const parentOrders = await allSql(`SELECT * FROM work_orders WHERE id = ?`, [orderId]);
-    const parentOrder = parentOrders[0];
-    const actionType = parentOrder?.type === 'PRUNING' ? 'Cắt tỉa' : (parentOrder?.type === 'WATERING' ? 'Tưới nước' : 'Bón phân');
-
-    for (const item of items) {
-      await runSql(
-        `UPDATE work_order_items SET
-          status = ?,
-          notes = COALESCE(?, notes),
-          evidence_after_image_url = COALESCE(?, evidence_after_image_url),
-          completed_at = ?,
-          completed_by = ?,
-          completed_by_user_id = ?
-        WHERE id = ?`,
-        [status, notes || null, evidenceImageUrl || null, now, completedByName, completedByUserId, item.id]
-      );
-
-      if (status === 'COMPLETED') {
-        const rawTreeId = parseInt(item.tree_id, 10) || 1;
-        const existingCare = await allSql(`SELECT id FROM care_records WHERE work_order_id = ? AND tree_id = ?`, [orderId, rawTreeId]);
-        if (existingCare.length === 0) {
-          const careCode = `CARE-WO-${Date.now().toString().slice(-6)}-${item.sequence || Math.floor(Math.random() * 1000)}`;
-          const notesText = notes || `Hoàn tất thi công hiện trường theo lệnh [${parentOrder?.code || orderId}].`;
-          await runSql(
-            `INSERT INTO care_records (
-              care_code, tree_id, tree_code, staff_id, caretaker_name,
-              action_type, health_before, health_after, notes, image_after_url,
-              action_date, created_at, anchor_status, work_order_id, work_order_code
-            ) VALUES (?, ?, ?, ?, ?, ?, 'FAIR', 'FAIR', ?, ?, ?, ?, 'PENDING_VERIFICATION', ?, ?)`,
-            [
-              careCode,
-              rawTreeId,
-              item.tree_street_code || `CT-${rawTreeId}`,
-              parseInt(completedByUserId, 10) || 1,
-              completedByName,
-              actionType,
-              notesText,
-              evidenceImageUrl || item.evidence_after_image_url || null,
-              now,
-              now,
-              orderId,
-              parentOrder?.code || 'WO-STORM'
-            ]
-          );
-        }
-      }
-    }
-
-    const siblingItems = await allSql(`SELECT status FROM work_order_items WHERE work_order_id = ?`, [orderId]);
-    const total = siblingItems.length;
-    const completed = siblingItems.filter((i) => i.status === 'COMPLETED').length;
-    const skipped = siblingItems.filter((i) => i.status === 'SKIPPED').length;
-    const failed = siblingItems.filter((i) => i.status === 'FAILED' || i.status === 'NEEDS_FOLLOW_UP').length;
-    const progress = total > 0 ? Math.round(((completed + skipped) / total) * 100) : 0;
-    const allHandled = (completed + skipped + failed) >= total && total > 0;
-
-    let nextOrderStatusSql = '';
-    const updateParams = [total, completed, skipped, failed, progress, now];
-
-    if (allHandled) {
-      nextOrderStatusSql = ", status = CASE WHEN status = 'IN_PROGRESS' THEN 'SUBMITTED_FOR_REVIEW' ELSE status END, workflow_status = CASE WHEN workflow_status = 'IN_PROGRESS' THEN 'SUBMITTED_FOR_REVIEW' ELSE workflow_status END, actual_end = COALESCE(actual_end, ?)";
-      updateParams.push(now);
-    }
-    updateParams.push(orderId);
-
-    await runSql(
-      `UPDATE work_orders SET
-        total_items = ?,
-        completed_items = ?,
-        skipped_items = ?,
-        failed_items = ?,
-        progress_percent = ?,
-        updated_at = ?
-        ${nextOrderStatusSql}
-      WHERE id = ?`,
-      updateParams
-    );
-
-    await runSql('COMMIT');
-
-    const updatedOrderRows = await allSql(`SELECT * FROM work_orders WHERE id = ?`, [orderId]);
-    const updatedOrder = mapWorkOrderFromRow(updatedOrderRows[0]);
+    const { itemsCount, orderId, total, completed, progress, updatedOrder } = txResult;
+    await cacheService.invalidateDashboardStats();
 
     sseService.broadcast({
       eventType: 'work_order.checklist_updated',
@@ -2454,7 +2443,7 @@ exports.batchCompleteItems = async (req, res) => {
       targetRoles: ['ADMIN', 'DISPATCHER', 'STAFF'],
       payload: {
         orderId,
-        updatedCount: items.length,
+        updatedCount: itemsCount,
         totalItems: total,
         completedItems: completed,
         progressPercent: progress,
@@ -2470,17 +2459,16 @@ exports.batchCompleteItems = async (req, res) => {
       targetRoles: ['ADMIN', 'DISPATCHER', 'STAFF'],
       payload: {
         orderId,
-        completedCount: items.length
+        completedCount: itemsCount
       }
     });
 
     return res.json({
       success: true,
-      message: `Đã cập nhật hoàn tất hàng loạt ${items.length} cây trên tuyến.`,
+      message: `Đã cập nhật hoàn tất hàng loạt ${itemsCount} cây trên tuyến.`,
       order: updatedOrder
     });
   } catch (err) {
-    try { await runSql('ROLLBACK'); } catch {}
     return res.status(500).json({ success: false, error: err.message });
   }
 };
@@ -2491,131 +2479,130 @@ exports.batchCompleteItems = async (req, res) => {
  */
 exports.purgeAllWorkOrders = async (req, res) => {
   try {
-    await runSql('BEGIN TRANSACTION');
+    await dbAdapter.transaction(async (tx) => {
+      await tx.run('DELETE FROM work_order_history');
+      await tx.run('DELETE FROM work_order_items');
+      await tx.run('DELETE FROM work_orders');
 
-    await runSql('DELETE FROM work_order_history');
-    await runSql('DELETE FROM work_order_items');
-    await runSql('DELETE FROM work_orders');
+      const now = new Date().toISOString();
+      await tx.run("UPDATE equipment SET status = 'AVAILABLE', current_work_order_id = NULL, updated_at = ?", [now]);
+      await tx.run("UPDATE teams SET active_work_orders_count = 0, current_status = 'AVAILABLE', updated_at = ?", [now]);
+      await tx.run("UPDATE incidents SET work_order_id = NULL, work_order_code = NULL, updated_at = ?", [now]);
 
-    const now = new Date().toISOString();
-    await runSql("UPDATE equipment SET status = 'AVAILABLE', current_work_order_id = NULL, updated_at = ?", [now]);
-    await runSql("UPDATE teams SET active_work_orders_count = 0, current_status = 'AVAILABLE', updated_at = ?", [now]);
-    await runSql("UPDATE incidents SET work_order_id = NULL, work_order_code = NULL, updated_at = ?", [now]);
+      const seedOrders = [
+        {
+          id: 'wo-clean-01',
+          code: 'WO-STORM-HB-01',
+          title: '[KHẨN CẤP MÙA BÃO] Cắt tỉa hạ tán giải tỏa hiểm họa - Đại Lộ Hòa Bình',
+          type: 'PRUNING',
+          priority: 'CRITICAL',
+          status: 'IN_PROGRESS',
+          workflow_status: 'IN_PROGRESS',
+          scope_type: 'ROUTE',
+          zone_id: 'ninh-kieu',
+          route_id: 'corridor-hoa-binh',
+          route_corridor_name: 'Đại Lộ Hòa Bình',
+          assigned_team_id: 'team-1',
+          assigned_team_name: 'Tổ Cơ Giới Cắt Tỉa Hạ Tán Số 1 (Ninh Kiều)',
+          assigned_vehicle_name: 'Xe Thang Nâng Người Chuyên Dụng 18m',
+          assigned_vehicle_plate: '65A-0892',
+          total_items: 20,
+          completed_items: 12,
+          progress_percent: 60,
+        },
+        {
+          id: 'wo-clean-02',
+          code: 'WO-STORM-304-02',
+          title: '[KHẨN CẤP MÙA BÃO] Cắt tỉa hạ tán giải tỏa hiểm họa - Đường 30 Tháng 4',
+          type: 'PRUNING',
+          priority: 'HIGH',
+          status: 'ASSIGNED',
+          workflow_status: 'ASSIGNED',
+          scope_type: 'ROUTE',
+          zone_id: 'ninh-kieu',
+          route_id: 'corridor-30-4',
+          route_corridor_name: 'Đường 30 Tháng 4',
+          assigned_team_id: 'team-2',
+          assigned_team_name: 'Tổ Bảo Dưỡng & Cắt Cành Số 2 (Cái Răng)',
+          assigned_vehicle_name: 'Xe Cẩu Thùng Chuyên Dụng 5 Tấn',
+          assigned_vehicle_plate: '65A-1104',
+          total_items: 20,
+          completed_items: 0,
+          progress_percent: 0,
+        },
+        {
+          id: 'wo-clean-03',
+          code: 'WO-STORM-CMT8-03',
+          title: '[KHẨN CẤP MÙA BÃO] Cắt tỉa hạ tán giải tỏa hiểm họa - Đường Cách Mạng Tháng 8',
+          type: 'PRUNING',
+          priority: 'CRITICAL',
+          status: 'SUBMITTED_FOR_REVIEW',
+          workflow_status: 'SUBMITTED_FOR_REVIEW',
+          scope_type: 'ROUTE',
+          zone_id: 'binh-thuy',
+          route_id: 'corridor-cmt8',
+          route_corridor_name: 'Đường Cách Mạng Tháng 8',
+          assigned_team_id: 'team-3',
+          assigned_team_name: 'Đội Cơ Động Ứng Cứu Khẩn Cấp Bão Lũ',
+          assigned_vehicle_name: 'Xe Thang Nâng Người 24m',
+          assigned_vehicle_plate: '65A-012.34',
+          total_items: 20,
+          completed_items: 20,
+          progress_percent: 100,
+        }
+      ];
 
-    const seedOrders = [
-      {
-        id: 'wo-clean-01',
-        code: 'WO-STORM-HB-01',
-        title: '[KHẨN CẤP MÙA BÃO] Cắt tỉa hạ tán giải tỏa hiểm họa - Đại Lộ Hòa Bình',
-        type: 'PRUNING',
-        priority: 'CRITICAL',
-        status: 'IN_PROGRESS',
-        workflow_status: 'IN_PROGRESS',
-        scope_type: 'ROUTE',
-        zone_id: 'ninh-kieu',
-        route_id: 'corridor-hoa-binh',
-        route_corridor_name: 'Đại Lộ Hòa Bình',
-        assigned_team_id: 'team-1',
-        assigned_team_name: 'Tổ Cơ Giới Cắt Tỉa Hạ Tán Số 1 (Ninh Kiều)',
-        assigned_vehicle_name: 'Xe Thang Nâng Người Chuyên Dụng 18m',
-        assigned_vehicle_plate: '65A-0892',
-        total_items: 20,
-        completed_items: 12,
-        progress_percent: 60,
-      },
-      {
-        id: 'wo-clean-02',
-        code: 'WO-STORM-304-02',
-        title: '[KHẨN CẤP MÙA BÃO] Cắt tỉa hạ tán giải tỏa hiểm họa - Đường 30 Tháng 4',
-        type: 'PRUNING',
-        priority: 'HIGH',
-        status: 'ASSIGNED',
-        workflow_status: 'ASSIGNED',
-        scope_type: 'ROUTE',
-        zone_id: 'ninh-kieu',
-        route_id: 'corridor-30-4',
-        route_corridor_name: 'Đường 30 Tháng 4',
-        assigned_team_id: 'team-2',
-        assigned_team_name: 'Tổ Bảo Dưỡng & Cắt Cành Số 2 (Cái Răng)',
-        assigned_vehicle_name: 'Xe Cẩu Thùng Chuyên Dụng 5 Tấn',
-        assigned_vehicle_plate: '65A-1104',
-        total_items: 20,
-        completed_items: 0,
-        progress_percent: 0,
-      },
-      {
-        id: 'wo-clean-03',
-        code: 'WO-STORM-CMT8-03',
-        title: '[KHẨN CẤP MÙA BÃO] Cắt tỉa hạ tán giải tỏa hiểm họa - Đường Cách Mạng Tháng 8',
-        type: 'PRUNING',
-        priority: 'CRITICAL',
-        status: 'SUBMITTED_FOR_REVIEW',
-        workflow_status: 'SUBMITTED_FOR_REVIEW',
-        scope_type: 'ROUTE',
-        zone_id: 'binh-thuy',
-        route_id: 'corridor-cmt8',
-        route_corridor_name: 'Đường Cách Mạng Tháng 8',
-        assigned_team_id: 'team-3',
-        assigned_team_name: 'Đội Cơ Động Ứng Cứu Khẩn Cấp Bão Lũ',
-        assigned_vehicle_name: 'Xe Thang Nâng Người 24m',
-        assigned_vehicle_plate: '65A-012.34',
-        total_items: 20,
-        completed_items: 20,
-        progress_percent: 100,
-      }
-    ];
-
-    for (let oIdx = 0; oIdx < seedOrders.length; oIdx++) {
-      const wo = seedOrders[oIdx];
-      await runSql(
-        `INSERT INTO work_orders (
-          id, code, title, type, priority, status, workflow_status, scope_type,
-          zone_id, route_id, route_corridor_name, assigned_team_id, assigned_team_name,
-          assigned_vehicle_name, assigned_vehicle_plate, total_items, completed_items,
-          progress_percent, scheduled_start, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          wo.id, wo.code, wo.title, wo.type, wo.priority, wo.status, wo.workflow_status, wo.scope_type,
-          wo.zone_id, wo.route_id, wo.route_corridor_name, wo.assigned_team_id, wo.assigned_team_name,
-          wo.assigned_vehicle_name, wo.assigned_vehicle_plate, wo.total_items, wo.completed_items,
-          wo.progress_percent, now, now, now
-        ]
-      );
-
-      const trees = await allSql('SELECT id, tree_code FROM trees LIMIT 20 OFFSET ?', [oIdx * 20]);
-      for (let i = 0; i < trees.length; i++) {
-        const t = trees[i];
-        const isItemDone = (wo.status === 'SUBMITTED_FOR_REVIEW') || (wo.status === 'IN_PROGRESS' && i < 12);
-        await runSql(
-          `INSERT INTO work_order_items (
-            id, work_order_id, tree_id, tree_code, sequence_order,
-            status, completed_at, completed_by, notes, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      for (let oIdx = 0; oIdx < seedOrders.length; oIdx++) {
+        const wo = seedOrders[oIdx];
+        await tx.run(
+          `INSERT INTO work_orders (
+            id, code, title, type, priority, status, workflow_status, scope_type,
+            zone_id, route_id, route_corridor_name, assigned_team_id, assigned_team_name,
+            assigned_vehicle_name, assigned_vehicle_plate, total_items, completed_items,
+            progress_percent, scheduled_start, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
-            `item-${wo.id}-${i + 1}`,
-            wo.id,
-            t.id,
-            t.tree_code || `CT-${t.id}`,
-            i + 1,
-            isItemDone ? 'COMPLETED' : 'PENDING',
-            isItemDone ? now : null,
-            isItemDone ? 'Kỹ thuật viên' : null,
-            isItemDone ? 'Đã cắt tỉa hạ tán an toàn theo quy chuẩn kỹ thuật' : null,
-            now,
-            now
+            wo.id, wo.code, wo.title, wo.type, wo.priority, wo.status, wo.workflow_status, wo.scope_type,
+            wo.zone_id, wo.route_id, wo.route_corridor_name, wo.assigned_team_id, wo.assigned_team_name,
+            wo.assigned_vehicle_name, wo.assigned_vehicle_plate, wo.total_items, wo.completed_items,
+            wo.progress_percent, now, now, now
           ]
         );
+
+        const trees = await tx.all('SELECT id, tree_code FROM trees LIMIT 20 OFFSET ?', [oIdx * 20]);
+        for (let i = 0; i < trees.length; i++) {
+          const t = trees[i];
+          const isItemDone = (wo.status === 'SUBMITTED_FOR_REVIEW') || (wo.status === 'IN_PROGRESS' && i < 12);
+          await tx.run(
+            `INSERT INTO work_order_items (
+              id, work_order_id, tree_id, tree_code, sequence_order,
+              status, completed_at, completed_by, notes, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              `item-${wo.id}-${i + 1}`,
+              wo.id,
+              t.id,
+              t.tree_code || `CT-${t.id}`,
+              i + 1,
+              isItemDone ? 'COMPLETED' : 'PENDING',
+              isItemDone ? now : null,
+              isItemDone ? 'Kỹ thuật viên' : null,
+              isItemDone ? 'Đã cắt tỉa hạ tán an toàn theo quy chuẩn kỹ thuật' : null,
+              now,
+              now
+            ]
+          );
+        }
       }
-    }
 
-    await runSql("UPDATE equipment SET status = 'IN_USE', current_work_order_id = 'wo-clean-01' WHERE license_plate = '65A-0892'");
-    await runSql("UPDATE equipment SET status = 'IN_USE', current_work_order_id = 'wo-clean-02' WHERE license_plate = '65A-1104'");
-    await runSql("UPDATE equipment SET status = 'IN_USE', current_work_order_id = 'wo-clean-03' WHERE license_plate = '65A-012.34'");
+      await tx.run("UPDATE equipment SET status = 'IN_USE', current_work_order_id = 'wo-clean-01' WHERE license_plate = '65A-0892'");
+      await tx.run("UPDATE equipment SET status = 'IN_USE', current_work_order_id = 'wo-clean-02' WHERE license_plate = '65A-1104'");
+      await tx.run("UPDATE equipment SET status = 'IN_USE', current_work_order_id = 'wo-clean-03' WHERE license_plate = '65A-012.34'");
 
-    await runSql("UPDATE teams SET active_work_orders_count = 1, current_status = 'DISPATCHED' WHERE id IN ('team-1', 'team-2', 'team-3')");
+      await tx.run("UPDATE teams SET active_work_orders_count = 1, current_status = 'DISPATCHED' WHERE id IN ('team-1', 'team-2', 'team-3')");
+    });
 
-    await runSql('COMMIT');
-
+    await cacheService.invalidateDashboardStats();
     sseService.broadcast({
       eventType: 'work_orders.purged',
       entityType: 'work_order',
@@ -2628,7 +2615,6 @@ exports.purgeAllWorkOrders = async (req, res) => {
       message: '🧹 Đã dọn sạch các lệnh cũ và tái lập 3 lệnh công tác chuẩn mẫu sạch đẹp!'
     });
   } catch (err) {
-    try { await runSql('ROLLBACK'); } catch {}
     console.error('Lỗi dọn sạch work orders:', err);
     return res.status(500).json({ success: false, message: 'Lỗi dọn dẹp lệnh công tác: ' + err.message });
   }
