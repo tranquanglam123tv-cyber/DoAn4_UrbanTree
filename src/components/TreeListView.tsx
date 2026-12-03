@@ -480,24 +480,24 @@ export const TreeListView: React.FC<TreeListViewProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {/* 📍 Radar GPS Quick Trigger */}
           <button
             onClick={handleTriggerGpsRadar}
             disabled={isScanningGps}
             title="Định vị cây gần nhất bằng GPS"
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold rounded-xl transition-all shadow-md active:scale-95 cursor-pointer border border-emerald-400/40"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold rounded-xl transition-all shadow-md active:scale-95 cursor-pointer border border-emerald-400/40 whitespace-nowrap shrink-0"
           >
             <LocateFixed className={`w-4 h-4 ${isScanningGps ? 'animate-spin' : 'animate-pulse'}`} />
             <span>{isScanningGps ? 'Đang quét Radar...' : '📍 Radar GPS Cây Gần Nhất'}</span>
           </button>
 
           {/* View Mode Toggle Switcher */}
-          <div className="bg-slate-100 dark:bg-slate-900/90 p-1 rounded-xl flex items-center gap-1 border border-slate-200 dark:border-slate-800">
+          <div className="bg-slate-100 dark:bg-slate-900/90 p-1 rounded-xl inline-flex items-center gap-1 border border-slate-200 dark:border-slate-800 shrink-0">
             <button
               onClick={() => setViewMode('corridor')}
               title="Giao diện Dãy Cây / Tuyến Phố (Khuyên dùng)"
-              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                 viewMode === 'corridor'
                   ? 'bg-white text-emerald-800 shadow-xs dark:bg-[#0c1812] dark:text-[#00FF9D] dark:border dark:border-emerald-500/30'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
@@ -532,7 +532,7 @@ export const TreeListView: React.FC<TreeListViewProps> = ({
 
           <button
             onClick={onOpenAddTree}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-[#174B36] hover:bg-[#347A50] text-white text-xs font-semibold rounded-xl transition-all shadow-xs dark:bg-emerald-600 dark:hover:bg-emerald-500 dark:shadow-[0_0_15px_rgba(16,185,129,0.3)] cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#174B36] hover:bg-[#347A50] text-white text-xs font-semibold rounded-xl transition-all shadow-xs dark:bg-emerald-600 dark:hover:bg-emerald-500 dark:shadow-[0_0_15px_rgba(16,185,129,0.3)] cursor-pointer whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" />
             <span className="hidden sm:inline">Thêm cây</span>
@@ -541,7 +541,7 @@ export const TreeListView: React.FC<TreeListViewProps> = ({
       </div>
 
       {/* Filter & Search Bar */}
-      <div className="p-3 bento-card space-y-2.5 dark:bg-[#0c1812] dark:border-slate-800">
+      <div className="w-full p-4 bento-card space-y-3 dark:bg-[#0c1812] dark:border-slate-800">
         {/* 🌟 KPI DRILL-DOWN ACTIVE CONTEXT BADGE */}
         {(selectedHealth === 'AT_RISK' || selectedHealth === 'HEALTHY') && (
           <div className="flex items-center justify-between p-2.5 rounded-xl border animate-in fade-in bg-slate-50 dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 text-xs">
@@ -575,14 +575,14 @@ export const TreeListView: React.FC<TreeListViewProps> = ({
 
         {/* HÀNG 1: TÌM KIẾM & ĐỊA BÀN TUYẾN ĐƯỜNG */}
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative flex-1 min-w-[240px]">
+          <div className="relative flex-1 min-w-[260px]">
             <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3.5 top-2.5" />
             <input
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Tìm theo mã tuyến [HB-01], số nhà mốc, tên cây, đường phố..."
-              className="w-full pl-9 pr-8 py-2 text-xs border border-slate-200 dark:border-slate-700/80 rounded-xl focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 bg-slate-50/50 dark:bg-slate-900/90 dark:text-slate-100 dark:placeholder-slate-500 transition-all shadow-2xs"
+              className="w-full pl-9 pr-8 h-9 text-xs border border-slate-200 dark:border-slate-700/80 rounded-xl focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 bg-slate-50/50 dark:bg-slate-900/90 dark:text-slate-100 dark:placeholder-slate-500 transition-all shadow-2xs"
             />
             {searchInput && (
               <button
@@ -595,7 +595,7 @@ export const TreeListView: React.FC<TreeListViewProps> = ({
             )}
           </div>
 
-          {/* 🏙️ Lọc theo Tỉnh / Thành phố (Toàn quốc, Cần Thơ, Đà Nẵng, TP.HCM, Hà Nội...) */}
+          {/* Lọc theo Tỉnh / Thành phố */}
           <select
             value={selectedProvince}
             onChange={(e) => {
@@ -603,25 +603,25 @@ export const TreeListView: React.FC<TreeListViewProps> = ({
               setSelectedArea('ALL');
               setSelectedCorridorFilter('ALL');
             }}
-            className="px-3 py-2 text-xs font-bold border border-blue-300 dark:border-blue-700/80 rounded-xl bg-blue-50/80 dark:bg-blue-950/60 text-blue-900 dark:text-blue-300 focus:border-blue-500 shadow-2xs cursor-pointer"
+            className="h-9 pl-3 pr-8.5 text-xs font-semibold border border-slate-200 dark:border-slate-700/80 rounded-xl bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 focus:border-emerald-500 shadow-2xs cursor-pointer shrink-0 min-w-fit whitespace-nowrap custom-select-arrow"
           >
             {NATIONAL_PROVINCES.map((prov) => (
               <option key={prov.id} value={prov.id}>
-                {prov.shortName}
+                {prov.shortName.replace(/^[^\p{L}\p{N}]+/u, '').trim() || prov.shortName}
               </option>
             ))}
           </select>
 
-          {/* 📍 Lọc theo Khu Vực / Địa Phương Tổng Quát (Quận Ninh Kiều, Cái Răng, Bình Thủy, Đà Nẵng...) */}
+          {/* Lọc theo Khu Vực / Địa Phương */}
           <select
             value={selectedArea}
             onChange={(e) => {
               setSelectedArea(e.target.value);
               setSelectedCorridorFilter('ALL');
             }}
-            className="px-3 py-2 text-xs font-bold border border-emerald-300 dark:border-emerald-700/80 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/60 text-emerald-900 dark:text-[#00FF9D] focus:border-emerald-500 shadow-2xs cursor-pointer"
+            className="h-9 pl-3 pr-8.5 text-xs font-semibold border border-slate-200 dark:border-slate-700/80 rounded-xl bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 focus:border-emerald-500 shadow-2xs cursor-pointer shrink-0 min-w-fit whitespace-nowrap custom-select-arrow"
           >
-            <option value="ALL">📍 Tất cả địa phương ({availableAreas.length} khu vực)</option>
+            <option value="ALL">Tất cả địa phương ({availableAreas.length})</option>
             {availableAreas.map(([areaName, count]) => (
               <option key={areaName} value={areaName}>
                 {areaName} ({count} cây)
@@ -629,14 +629,14 @@ export const TreeListView: React.FC<TreeListViewProps> = ({
             ))}
           </select>
 
-          {/* 🛣️ Lọc theo Tuyến Đường / Công Viên Đô Thị */}
+          {/* Lọc theo Tuyến Đường / Công Viên Đô Thị */}
           <select
             value={selectedCorridorFilter}
             onChange={(e) => setSelectedCorridorFilter(e.target.value)}
-            className="px-3 py-2 text-xs font-medium border border-slate-200 dark:border-slate-700/80 rounded-xl bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 focus:border-emerald-500 shadow-2xs cursor-pointer"
+            className="h-9 pl-3 pr-8.5 text-xs font-medium border border-slate-200 dark:border-slate-700/80 rounded-xl bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 focus:border-emerald-500 shadow-2xs cursor-pointer shrink-0 min-w-fit whitespace-nowrap custom-select-arrow"
           >
             <option value="ALL">
-              🛣️ {selectedArea !== 'ALL' ? `Tất cả tuyến ở ${selectedArea.split('(')[0].trim()}` : 'Tất cả tuyến đường'} ({availableCorridors.length})
+              {selectedArea !== 'ALL' ? `Tất cả tuyến (${selectedArea.split('(')[0].trim()})` : 'Tất cả tuyến đường'} ({availableCorridors.length})
             </option>
             {availableCorridors.map(([cName, count]) => (
               <option key={cName} value={cName}>
@@ -646,147 +646,163 @@ export const TreeListView: React.FC<TreeListViewProps> = ({
           </select>
         </div>
 
-        {/* HÀNG 2: THÔNG SỐ LÂM SINH (CHIỀU CAO, ĐỘ TO THÂN, CẮT TỈA, LOÀI CÂY, SỨC KHỎE) */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/60 dark:border-slate-800/60">
-          <div className="flex flex-wrap items-center gap-2">
-            {/* 📏 LỌC THEO CHIỀU CAO CÂY */}
-            <select
-              value={selectedHeight}
-              onChange={(e) => setSelectedHeight(e.target.value)}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer shadow-2xs ${
-                selectedHeight !== 'ALL'
-                  ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-[#00FF9D]'
-                  : 'border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300'
-              }`}
-            >
-              <option value="ALL">📏 Tất cả chiều cao</option>
-              <option value="<6">&lt; 6m (Cây thấp / mới trồng)</option>
-              <option value="6-12">6m - 12m (Loại 1 - Trung bình)</option>
-              <option value="12-20">12m - 20m (Loại 2 - Cây cao)</option>
-              <option value=">20">&gt; 20m (Cây đại thụ / Tán lớn)</option>
-            </select>
+        {/* HÀNG 2: BỘ LỌC KỸ THUẬT LÂM SINH (TỰ CO GIÃN ÔM TRỌN, KHÔNG BỊ TRÀN HAY CẮT CHỮ) */}
+        <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-slate-100 dark:border-slate-800/80">
+          {/* 1. Loài cây */}
+          <select
+            value={selectedType}
+            onChange={(e) => setSelectedType(e.target.value)}
+            className={`h-8 min-w-fit whitespace-nowrap pl-3 pr-8 text-xs rounded-xl border focus:ring-1 focus:ring-emerald-500 cursor-pointer transition-all font-medium custom-select-arrow ${
+              selectedType !== 'ALL'
+                ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-[#00FF9D] font-bold shadow-2xs'
+                : 'border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300'
+            }`}
+            title="Lọc theo loài cây"
+          >
+            <option value="ALL">Tất cả loài cây</option>
+            {treeTypes.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
 
-            {/* 🌳 LỌC THEO ĐỘ TO THÂN CÂY (ĐƯỜNG KÍNH DBH) */}
-            <select
-              value={selectedDiameter}
-              onChange={(e) => setSelectedDiameter(e.target.value)}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer shadow-2xs ${
-                selectedDiameter !== 'ALL'
-                  ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-[#00FF9D]'
-                  : 'border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300'
-              }`}
-            >
-              <option value="ALL">🌳 Tất cả độ to thân (Đk)</option>
-              <option value="<20">&lt; 20cm (Thân mảnh / cây non)</option>
-              <option value="20-50">20cm - 50cm (Thân vừa)</option>
-              <option value="50-100">50cm - 100cm (Thân to)</option>
-              <option value=">100">&gt; 100cm (Cổ thụ &gt; 1m)</option>
-            </select>
+          {/* 2. Chiều cao */}
+          <select
+            value={selectedHeight}
+            onChange={(e) => setSelectedHeight(e.target.value)}
+            className={`h-8 min-w-fit whitespace-nowrap pl-3 pr-8 text-xs rounded-xl border focus:ring-1 focus:ring-emerald-500 cursor-pointer transition-all font-medium custom-select-arrow ${
+              selectedHeight !== 'ALL'
+                ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-[#00FF9D] font-bold shadow-2xs'
+                : 'border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300'
+            }`}
+            title="Lọc theo chiều cao cây"
+          >
+            <option value="ALL">Tất cả chiều cao</option>
+            <option value="<6">&lt; 6m (Thấp)</option>
+            <option value="6-12">6m - 12m (Trung bình)</option>
+            <option value="12-20">12m - 20m (Cao)</option>
+            <option value=">20">&gt; 20m (Đại thụ)</option>
+          </select>
 
-            {/* ✂️ LỌC THEO NGÀY CHƯA CẮT TỈA */}
-            <select
-              value={selectedPruning}
-              onChange={(e) => setSelectedPruning(e.target.value)}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer shadow-2xs ${
-                selectedPruning !== 'ALL'
-                  ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
-                  : 'border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300'
-              }`}
-            >
-              <option value="ALL">✂️ Tất cả kỳ cắt tỉa</option>
-              <option value=">30">Chưa tỉa &gt; 30 ngày (1 tháng)</option>
-              <option value=">60">Chưa tỉa &gt; 60 ngày (2 tháng)</option>
-              <option value=">90">Chưa tỉa &gt; 90 ngày (1 quý)</option>
-              <option value=">180">Chưa tỉa &gt; 180 ngày (6 tháng - Cần tỉa)</option>
-              <option value="NEVER">Chưa từng có hồ sơ tỉa cành</option>
-              <option value="<=30">Đã tỉa gần đây (≤ 30 ngày)</option>
-            </select>
+          {/* 3. Đường kính thân (DBH) */}
+          <select
+            value={selectedDiameter}
+            onChange={(e) => setSelectedDiameter(e.target.value)}
+            className={`h-8 min-w-fit whitespace-nowrap pl-3 pr-8 text-xs rounded-xl border focus:ring-1 focus:ring-emerald-500 cursor-pointer transition-all font-medium custom-select-arrow ${
+              selectedDiameter !== 'ALL'
+                ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-[#00FF9D] font-bold shadow-2xs'
+                : 'border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300'
+            }`}
+            title="Lọc theo đường kính thân cây"
+          >
+            <option value="ALL">Tất cả đường kính</option>
+            <option value="<20">&lt; 20cm (Mảnh)</option>
+            <option value="20-50">20cm - 50cm (Vừa)</option>
+            <option value="50-100">50cm - 100cm (Lớn)</option>
+            <option value=">100">&gt; 100cm (Cổ thụ)</option>
+          </select>
 
-            {/* Lọc loài cây */}
-            <select
-              value={selectedType}
-              onChange={(e) => setSelectedType(e.target.value)}
-              className="px-3 py-1.5 text-xs border border-slate-200 dark:border-slate-700/80 rounded-xl bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 focus:border-emerald-500 shadow-2xs cursor-pointer"
-            >
-              <option value="ALL">Tất cả loài cây</option>
-              {treeTypes.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
+          {/* 4. Sức khỏe */}
+          <select
+            value={selectedHealth}
+            onChange={(e) => setSelectedHealth(e.target.value)}
+            className={`h-8 min-w-fit whitespace-nowrap pl-3 pr-8 text-xs rounded-xl border focus:ring-1 focus:ring-emerald-500 cursor-pointer transition-all font-medium custom-select-arrow ${
+              selectedHealth === 'AT_RISK'
+                ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 font-bold shadow-2xs'
+                : selectedHealth === 'HEALTHY'
+                ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-900 dark:text-[#00FF9D] font-bold shadow-2xs'
+                : selectedHealth !== 'ALL'
+                ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-bold shadow-2xs'
+                : 'border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300'
+            }`}
+            title="Lọc theo tình trạng sức khỏe"
+          >
+            <option value="ALL">Tất cả sức khỏe</option>
+            <option value="HEALTHY">Khỏe mạnh (Tốt &amp; Bình thường)</option>
+            <option value="AT_RISK">Cần bảo dưỡng (Kém &amp; Nguy cấp)</option>
+            <option value="GOOD">Tốt (GOOD)</option>
+            <option value="FAIR">Bình thường (FAIR)</option>
+            <option value="POOR">Kém (POOR)</option>
+            <option value="CRITICAL">Nguy cấp (CRITICAL)</option>
+          </select>
 
-            {/* Lọc sức khỏe */}
-            <select
-              value={selectedHealth}
-              onChange={(e) => setSelectedHealth(e.target.value)}
-              className={`px-3 py-1.5 text-xs border rounded-xl shadow-2xs cursor-pointer font-semibold transition-all ${
-                selectedHealth === 'AT_RISK'
-                  ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300'
-                  : selectedHealth === 'HEALTHY'
-                  ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-900 dark:text-[#00FF9D]'
-                  : 'border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 focus:border-emerald-500'
-              }`}
-            >
-              <option value="ALL">Tất cả sức khỏe</option>
-              <option value="HEALTHY">🌿 Khỏe mạnh (GOOD &amp; FAIR)</option>
-              <option value="AT_RISK">⚠️ Cần bảo dưỡng (POOR &amp; CRITICAL)</option>
-              <option value="GOOD">Tốt (GOOD)</option>
-              <option value="FAIR">Bình thường (FAIR)</option>
-              <option value="POOR">Kém (POOR)</option>
-              <option value="CRITICAL">Nguy cấp (CRITICAL)</option>
-            </select>
+          {/* 5. Kỳ cắt tỉa */}
+          <select
+            value={selectedPruning}
+            onChange={(e) => setSelectedPruning(e.target.value)}
+            className={`h-8 min-w-fit whitespace-nowrap pl-3 pr-8 text-xs rounded-xl border focus:ring-1 focus:ring-emerald-500 cursor-pointer transition-all font-medium custom-select-arrow ${
+              selectedPruning !== 'ALL'
+                ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 font-bold shadow-2xs'
+                : 'border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300'
+            }`}
+            title="Lọc theo kỳ cắt tỉa"
+          >
+            <option value="ALL">Tất cả kỳ cắt tỉa</option>
+            <option value=">30">Chưa tỉa &gt; 30 ngày</option>
+            <option value=">60">Chưa tỉa &gt; 60 ngày</option>
+            <option value=">90">Chưa tỉa &gt; 90 ngày</option>
+            <option value=">180">Chưa tỉa &gt; 180 ngày (Cần tỉa)</option>
+            <option value="NEVER">Chưa từng có hồ sơ tỉa</option>
+            <option value="<=30">Đã tỉa gần đây (≤ 30 ngày)</option>
+          </select>
 
-            {/* ⚡ LỌC THEO MA TRẬN RỦI RO QUỐC TẾ ISA TRAQ */}
-            <select
-              value={selectedTraq}
-              onChange={(e) => setSelectedTraq(e.target.value)}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer shadow-2xs ${
-                selectedTraq !== 'ALL'
-                  ? 'border-rose-500 bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 font-bold'
-                  : 'border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300'
-              }`}
-            >
-              <option value="ALL">🛡️ Rủi ro ISA TRAQ (Tất cả)</option>
-              <option value="EXTREME">🛑 EXTREME (Nguy hiểm tột cùng)</option>
-              <option value="HIGH">⚠️ HIGH (Rủi ro cao)</option>
-              <option value="MODERATE">🟡 MODERATE (Trung bình)</option>
-              <option value="LOW">🟢 LOW (An toàn)</option>
-            </select>
+          {/* 6. Rủi ro ISA TRAQ */}
+          <select
+            value={selectedTraq}
+            onChange={(e) => setSelectedTraq(e.target.value)}
+            className={`h-8 min-w-fit whitespace-nowrap pl-3 pr-8 text-xs rounded-xl border focus:ring-1 focus:ring-emerald-500 cursor-pointer transition-all font-medium custom-select-arrow ${
+              selectedTraq !== 'ALL'
+                ? 'border-rose-500 bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 font-bold shadow-2xs'
+                : 'border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300'
+            }`}
+            title="Lọc theo ma trận rủi ro ISA TRAQ"
+          >
+            <option value="ALL">Rủi ro ISA TRAQ</option>
+            <option value="EXTREME">Nguy hiểm tột cùng (EXTREME)</option>
+            <option value="HIGH">Rủi ro cao (HIGH)</option>
+            <option value="MODERATE">Trung bình (MODERATE)</option>
+            <option value="LOW">An toàn (LOW)</option>
+          </select>
 
-            {/* 📐 LỌC THEO GÓC NGHIÊNG THÂN CÂY */}
-            <select
-              value={selectedTilt}
-              onChange={(e) => setSelectedTilt(e.target.value)}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer shadow-2xs ${
-                selectedTilt !== 'ALL'
-                  ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 font-bold'
-                  : 'border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300'
-              }`}
-            >
-              <option value="ALL">📐 Góc nghiêng (Tất cả)</option>
-              <option value="DANGEROUS">⚠️ Nghiêng &ge; 15° (Nguy cơ bão)</option>
-              <option value="WARNING">Nghiêng 8° - 14° (Cần chú ý)</option>
-              <option value="SAFE">Thẳng đứng (&lt; 8°)</option>
-            </select>
+          {/* 7. Góc nghiêng thân cây */}
+          <select
+            value={selectedTilt}
+            onChange={(e) => setSelectedTilt(e.target.value)}
+            className={`h-8 min-w-fit whitespace-nowrap pl-3 pr-8 text-xs rounded-xl border focus:ring-1 focus:ring-emerald-500 cursor-pointer transition-all font-medium custom-select-arrow ${
+              selectedTilt !== 'ALL'
+                ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 font-bold shadow-2xs'
+                : 'border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300'
+            }`}
+            title="Lọc theo góc nghiêng thân cây"
+          >
+            <option value="ALL">Góc nghiêng thân</option>
+            <option value="DANGEROUS">Nghiêng &ge; 15° (Nguy hiểm)</option>
+            <option value="WARNING">Nghiêng 8° - 14° (Cần chú ý)</option>
+            <option value="SAFE">Thẳng đứng (&lt; 8°)</option>
+          </select>
 
-            {/* 🪵 LỌC THEO ĐỘ RỖNG THÂN SIÊU ÂM ARBOTOM */}
-            <select
-              value={selectedHollow}
-              onChange={(e) => setSelectedHollow(e.target.value)}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer shadow-2xs ${
-                selectedHollow !== 'ALL'
-                  ? 'border-purple-500 bg-purple-50 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300 font-bold'
-                  : 'border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300'
-              }`}
-            >
-              <option value="ALL">🪵 Rỗng ruột Arbotom (Tất cả)</option>
-              <option value="HOLLOW">⚠️ Rỗng ruột &ge; 40% (Mục rỗng)</option>
-              <option value="DECAY">Chớm thoái hóa (20% - 39%)</option>
-              <option value="SOLID">Thân đặc (&lt; 20%)</option>
-            </select>
+          {/* 8. Rỗng thân Arbotom */}
+          <select
+            value={selectedHollow}
+            onChange={(e) => setSelectedHollow(e.target.value)}
+            className={`h-8 min-w-fit whitespace-nowrap pl-3 pr-8 text-xs rounded-xl border focus:ring-1 focus:ring-emerald-500 cursor-pointer transition-all font-medium custom-select-arrow ${
+              selectedHollow !== 'ALL'
+                ? 'border-purple-500 bg-purple-50 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300 font-bold shadow-2xs'
+                : 'border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300'
+            }`}
+            title="Lọc theo độ rỗng thân siêu âm Arbotom"
+          >
+            <option value="ALL">Rỗng thân Arbotom</option>
+            <option value="HOLLOW">Rỗng ruột &ge; 40% (Mục rỗng)</option>
+            <option value="DECAY">Chớm thoái hóa (20% - 39%)</option>
+            <option value="SOLID">Thân đặc (&lt; 20%)</option>
+          </select>
+        </div>
 
-            {/* Nút Xóa bộ lọc nếu có điều kiện đang active */}
+        {/* HÀNG 3: THANH TRẠNG THÁI & NÚT ĐẶT LẠI */}
+        <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800/80 text-xs">
+          <div className="flex items-center gap-2">
             {(searchInput ||
               selectedProvince !== 'all' ||
               selectedArea !== 'ALL' ||
@@ -798,7 +814,7 @@ export const TreeListView: React.FC<TreeListViewProps> = ({
               selectedPruning !== 'ALL' ||
               selectedTraq !== 'ALL' ||
               selectedTilt !== 'ALL' ||
-              selectedHollow !== 'ALL') && (
+              selectedHollow !== 'ALL') ? (
               <button
                 type="button"
                 onClick={() => {
@@ -815,16 +831,20 @@ export const TreeListView: React.FC<TreeListViewProps> = ({
                   setSelectedTilt('ALL');
                   setSelectedHollow('ALL');
                 }}
-                className="px-2.5 py-1 text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                className="px-2.5 py-1 text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg font-bold flex items-center gap-1.5 transition-colors cursor-pointer border border-rose-200/80 dark:border-rose-900/60 shadow-2xs"
                 title="Xóa toàn bộ bộ lọc về mặc định"
               >
                 <RefreshCw className="w-3 h-3" />
-                <span>Đặt lại</span>
+                <span>Đặt lại bộ lọc</span>
               </button>
+            ) : (
+              <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                Bộ lọc kỹ thuật lâm sinh &amp; an toàn cây
+              </span>
             )}
           </div>
 
-          <span className="text-xs text-emerald-700 dark:text-[#00FF9D] font-mono font-bold whitespace-nowrap pl-2">
+          <span className="text-xs text-emerald-700 dark:text-[#00FF9D] font-mono font-bold whitespace-nowrap">
             {filteredTrees.length}/{trees.length} cây
           </span>
         </div>
@@ -926,7 +946,7 @@ export const TreeListView: React.FC<TreeListViewProps> = ({
                           {/* Card Top: Sequential Street Tag + Health */}
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-1.5">
-                              <span className="px-2.5 py-1 rounded-xl bg-slate-900 text-amber-300 font-mono text-xs font-black tracking-wider shadow-2xs border border-slate-700">
+                              <span className="min-w-[84px] h-6.5 inline-flex items-center justify-center whitespace-nowrap px-2.5 py-0.5 rounded-xl bg-slate-900 text-amber-300 font-mono text-xs font-black tracking-wider shadow-2xs border border-slate-700">
                                 [{streetCode}]
                               </span>
                               <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500 font-bold">
@@ -1114,7 +1134,7 @@ export const TreeListView: React.FC<TreeListViewProps> = ({
 
                     {/* Dual Code Badge: [HB-01] + TREE-001 */}
                     <div className="absolute top-3 left-3 flex items-center gap-1.5">
-                      <span className="px-2.5 py-1 rounded-xl bg-slate-900/90 backdrop-blur-md text-amber-300 font-mono text-xs font-black shadow-md border border-slate-700">
+                      <span className="min-w-[84px] h-6.5 inline-flex items-center justify-center whitespace-nowrap px-2.5 py-0.5 rounded-xl bg-slate-900/90 backdrop-blur-md text-amber-300 font-mono text-xs font-black shadow-md border border-slate-700">
                         [{streetCode}]
                       </span>
                       <span className="px-2 py-0.5 rounded-lg bg-black/60 backdrop-blur-md text-slate-200 font-mono text-[10px]">
@@ -1254,13 +1274,13 @@ export const TreeListView: React.FC<TreeListViewProps> = ({
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 dark:bg-[#08120c] border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold uppercase text-[10px] tracking-wider">
                 <tr>
-                  <th className="py-3 px-4">Mã Tuyến &amp; QR</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Mã Tuyến &amp; QR</th>
                   <th className="py-3 px-4">Tên &amp; Loài Cây</th>
                   <th className="py-3 px-4">Cột Mốc Số Nhà (Tuyến Phố)</th>
                   <th className="py-3 px-4">Sức Khỏe</th>
                   <th className="py-3 px-4">Kích Thước</th>
                   <th className="py-3 px-4">On-Chain</th>
-                  <th className="py-3 px-4 text-right">Thao Tác</th>
+                  <th className="py-3 px-4 text-right whitespace-nowrap">Thao Tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
@@ -1282,9 +1302,9 @@ export const TreeListView: React.FC<TreeListViewProps> = ({
                           : 'hover:bg-emerald-50/60 dark:hover:bg-emerald-950/20'
                       }`}
                     >
-                      <td className="py-3 px-4">
-                        <div className="flex items-center gap-1.5">
-                          <span className="px-2 py-0.5 rounded-lg bg-slate-900 text-amber-300 font-mono text-[11px] font-black">
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <div className="flex items-center gap-2">
+                          <span className="w-[84px] h-6 inline-flex items-center justify-center whitespace-nowrap px-1.5 py-0.5 rounded-lg bg-slate-900 text-amber-300 font-mono text-[11px] font-black shrink-0 border border-slate-700/60 shadow-2xs">
                             [{streetCode}]
                           </span>
                           <button
@@ -1293,7 +1313,7 @@ export const TreeListView: React.FC<TreeListViewProps> = ({
                               e.stopPropagation();
                               onOpenQrModal(tree);
                             }}
-                            className="font-mono text-slate-500 hover:text-emerald-700 dark:text-slate-400 text-[10px] cursor-pointer"
+                            className="font-mono text-slate-500 hover:text-emerald-700 dark:text-slate-400 text-[10px] cursor-pointer whitespace-nowrap"
                           >
                             {tree.publicCode}
                           </button>
@@ -1340,27 +1360,29 @@ export const TreeListView: React.FC<TreeListViewProps> = ({
                           <span>CONFIRMED</span>
                         </span>
                       </td>
-                      <td className="py-3 px-4 text-right space-x-1">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onSelectTree(tree);
-                          }}
-                          className="px-2.5 py-1 text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 rounded text-[11px] font-medium cursor-pointer"
-                        >
-                          Xem
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onOpenCareModal(tree.id);
-                          }}
-                          className="px-2.5 py-1 bg-[#174B36] text-white hover:bg-[#347A50] dark:bg-emerald-600 dark:hover:bg-emerald-500 rounded text-[11px] font-medium cursor-pointer"
-                        >
-                          Chăm sóc
-                        </button>
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onSelectTree(tree);
+                            }}
+                            className="inline-flex items-center justify-center whitespace-nowrap px-2.5 py-1 text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 rounded-lg text-[11px] font-medium transition-colors cursor-pointer border border-slate-200/60 dark:border-slate-700/60 hover:border-slate-300"
+                          >
+                            Xem
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenCareModal(tree.id);
+                            }}
+                            className="inline-flex items-center justify-center whitespace-nowrap px-2.5 py-1 bg-[#174B36] text-white hover:bg-[#347A50] dark:bg-emerald-600 dark:hover:bg-emerald-500 rounded-lg text-[11px] font-medium transition-colors shadow-2xs cursor-pointer"
+                          >
+                            Chăm sóc
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );

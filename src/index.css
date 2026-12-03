@@ -242,6 +242,40 @@ html.dark, .dark {
   }
 }
 
+@keyframes gentleBreeze {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-5px) rotate(2deg);
+  }
+}
+
+@keyframes shine {
+  0% {
+    transform: translateX(-150%) skewX(-15deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.9;
+  }
+  60% {
+    opacity: 0.9;
+  }
+  80%, 100% {
+    transform: translateX(250%) skewX(-15deg);
+    opacity: 0;
+  }
+}
+
+.animate-breeze {
+  animation: gentleBreeze 4.5s ease-in-out infinite;
+}
+
+.animate-shine {
+  animation: shine 3s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
 /* ⛈️ Smooth Infinite Running Ticker Marquee */
 @keyframes marqueeScroll {
   0% {
@@ -266,6 +300,286 @@ html.dark, .dark {
 
 .animate-fade-in {
   animation: fadeInUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* ✨ Hero Title Light Sweep Shimmer & Ambient Glow */
+@keyframes titleLightSweep {
+  0% {
+    background-position: -200% center;
+  }
+  100% {
+    background-position: 200% center;
+  }
+}
+
+@keyframes titleGlowPulse {
+  0%, 100% {
+    filter: drop-shadow(0 2px 8px rgba(16, 185, 129, 0.12));
+  }
+  50% {
+    filter: drop-shadow(0 4px 18px rgba(16, 185, 129, 0.28));
+  }
+}
+
+.hero-title-glow {
+  animation: titleGlowPulse 4s ease-in-out infinite;
+}
+
+.shimmer-text-slate {
+  background: linear-gradient(
+    115deg,
+    #0f172a 0%,
+    #1e293b 25%,
+    #64748b 50%,
+    #1e293b 75%,
+    #0f172a 100%
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  animation: titleLightSweep 7s ease-in-out infinite;
+  display: inline;
+}
+
+.dark .shimmer-text-slate {
+  background: linear-gradient(
+    115deg,
+    #f8fafc 0%,
+    #cbd5e1 25%,
+    #ffffff 50%,
+    #cbd5e1 75%,
+    #f8fafc 100%
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.shimmer-text-emerald {
+  background: linear-gradient(
+    115deg,
+    #047857 0%,
+    #059669 25%,
+    #34d399 50%,
+    #10b981 75%,
+    #047857 100%
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  animation: titleLightSweep 5s ease-in-out infinite;
+  display: inline;
+}
+
+.dark .shimmer-text-emerald {
+  background: linear-gradient(
+    115deg,
+    #10b981 0%,
+    #34d399 25%,
+    #a7f3d0 50%,
+    #34d399 75%,
+    #059669 100%
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* 🍃 Ambient Leaves & Sunlight Beams Background Animations (LA.png) */
+@keyframes ambientLeafDrift1 {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0) rotate(0deg) scale(1);
+  }
+  25% {
+    transform: translate3d(18px, -14px, 0) rotate(2.5deg) scale(1.02);
+  }
+  50% {
+    transform: translate3d(32px, 12px, 0) rotate(1deg) scale(0.99);
+  }
+  75% {
+    transform: translate3d(12px, 24px, 0) rotate(-2deg) scale(1.01);
+  }
+}
+
+@keyframes ambientLeafDrift2 {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0) rotate(0deg) scale(1);
+  }
+  33% {
+    transform: translate3d(-24px, 18px, 0) rotate(-3.5deg) scale(0.98);
+  }
+  66% {
+    transform: translate3d(16px, -16px, 0) rotate(3deg) scale(1.02);
+  }
+}
+
+@keyframes ambientLeafDrift3 {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(-18px, -22px, 0) rotate(-4deg);
+  }
+}
+
+@keyframes ambientSunbeamShift {
+  0%, 100% {
+    transform: rotate(0deg) scale(1);
+    opacity: 0.75;
+  }
+  50% {
+    transform: rotate(3.5deg) scale(1.06) translateY(-10px);
+    opacity: 1;
+  }
+}
+
+@keyframes ambientSunGlowPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 0.9;
+  }
+}
+
+.animate-ambient-leaf-1 {
+  animation: ambientLeafDrift1 24s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-ambient-leaf-2 {
+  animation: ambientLeafDrift2 32s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-ambient-leaf-3 {
+  animation: ambientLeafDrift3 20s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-ambient-sunbeam {
+  animation: ambientSunbeamShift 16s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.animate-ambient-sunglow {
+  animation: ambientSunGlowPulse 10s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* 🍃 Hero Foliage Framing Keyframes (6s - 10s, ±2deg to ±3deg gentle breeze) */
+@keyframes heroLeafSwayTopLeft {
+  0%, 100% {
+    transform: rotate(20deg) translate3d(0px, 0px, 0);
+  }
+  50% {
+    transform: rotate(22.5deg) translate3d(4px, -4px, 0);
+  }
+}
+
+@keyframes heroLeafSwayBottomLeft {
+  0%, 100% {
+    transform: rotate(-10deg) translate3d(0px, 0px, 0);
+  }
+  50% {
+    transform: rotate(-7.5deg) translate3d(-3px, 4px, 0);
+  }
+}
+
+@keyframes heroLeafSwayTopRight {
+  0%, 100% {
+    transform: rotate(-18deg) translate3d(0px, 0px, 0);
+  }
+  50% {
+    transform: rotate(-15.5deg) translate3d(-4px, -4px, 0);
+  }
+}
+
+@keyframes heroLeafSwayBottomRight {
+  0%, 100% {
+    transform: rotate(14deg) translate3d(0px, 0px, 0);
+  }
+  50% {
+    transform: rotate(16.5deg) translate3d(3px, 4px, 0);
+  }
+}
+
+.animate-hero-leaf-tl {
+  animation: heroLeafSwayTopLeft 8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-hero-leaf-bl {
+  animation: heroLeafSwayBottomLeft 9.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-hero-leaf-tr {
+  animation: heroLeafSwayTopRight 7.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-hero-leaf-br {
+  animation: heroLeafSwayBottomRight 9s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes heroLeafBgLeft {
+  0%, 100% {
+    transform: rotate(15deg) translate3d(0px, 0px, 0);
+  }
+  50% {
+    transform: rotate(17deg) translate3d(5px, -6px, 0);
+  }
+}
+
+@keyframes heroLeafBgRight {
+  0%, 100% {
+    transform: rotate(-14deg) translate3d(0px, 0px, 0);
+  }
+  50% {
+    transform: rotate(-12deg) translate3d(-5px, -5px, 0);
+  }
+}
+
+.animate-hero-leaf-bg-l {
+  animation: heroLeafBgLeft 10s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-hero-leaf-bg-r {
+  animation: heroLeafBgRight 11s ease-in-out infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-ambient-leaf-1,
+  .animate-ambient-leaf-2,
+  .animate-ambient-leaf-3,
+  .animate-ambient-sunbeam,
+  .animate-ambient-sunglow,
+  .animate-hero-leaf-tl,
+  .animate-hero-leaf-bl,
+  .animate-hero-leaf-tr,
+  .animate-hero-leaf-br,
+  .animate-hero-leaf-bg-l,
+  .animate-hero-leaf-bg-r {
+    animation: none !important;
+  }
 }
 
 .animate-pulse-glow {
@@ -478,4 +792,43 @@ html.dark .hero-badge-anim .rectangle, .dark .hero-badge-anim .rectangle {
   .no-print {
     display: none !important;
   }
+}
+
+/* 🔽 Custom chevron dropdown arrow (Ngăn mũi tên bị lòi ra ngoài mép viền bo tròn) */
+select.custom-select-arrow,
+.custom-select-arrow {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke-width='2.5' stroke='%2364748b'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M19.5 8.25l-7.5 7.5-7.5-7.5' /%3E%3C/svg%3E") !important;
+  background-position: right 0.85rem center !important;
+  background-repeat: no-repeat !important;
+  background-size: 11px 11px !important;
+  padding-right: 2.25rem !important;
+}
+
+html.dark select.custom-select-arrow,
+.dark select.custom-select-arrow,
+.dark .custom-select-arrow {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke-width='2.5' stroke='%2394a3b8'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M19.5 8.25l-7.5 7.5-7.5-7.5' /%3E%3C/svg%3E") !important;
+}
+
+select.custom-select-arrow.border-emerald-500,
+.custom-select-arrow.border-emerald-500 {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke-width='2.5' stroke='%2310b981'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M19.5 8.25l-7.5 7.5-7.5-7.5' /%3E%3C/svg%3E") !important;
+}
+
+select.custom-select-arrow.border-amber-500,
+.custom-select-arrow.border-amber-500 {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke-width='2.5' stroke='%23f59e0b'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M19.5 8.25l-7.5 7.5-7.5-7.5' /%3E%3C/svg%3E") !important;
+}
+
+select.custom-select-arrow.border-rose-500,
+.custom-select-arrow.border-rose-500 {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke-width='2.5' stroke='%23f43f5e'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M19.5 8.25l-7.5 7.5-7.5-7.5' /%3E%3C/svg%3E") !important;
+}
+
+select.custom-select-arrow.border-purple-500,
+.custom-select-arrow.border-purple-500 {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke-width='2.5' stroke='%23a855f7'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M19.5 8.25l-7.5 7.5-7.5-7.5' /%3E%3C/svg%3E") !important;
 }
