@@ -2,7 +2,7 @@ const CareRecord = require('../models/CareRecord');
 const Tree = require('../models/Tree');
 const dbAdapter = require('../config/dbAdapter');
 const hashService = require('../services/hashService');
-const blockchainClient = require('../services/blockchainClient');
+const blockchainQueueService = require('../services/blockchainQueueService');
 const cacheService = require('../services/cacheService');
 
 /**
@@ -159,32 +159,7 @@ exports.addCareRecord = (req, res) => {
       action_date: actualActionDate
     });
 
-    // 2. Neo Blockchain trước (không giữ SQLite lock trong lúc chờ EVM)
-    let blockchainResult = null;
-    let anchorStatus = 'PENDING';
-    let bcAuditParams = null;
-    try {
-      const anchorResult = await blockchainClient.anchor(actualCareCode, 'CARE_LOG', dataHash);
-      anchorStatus = 'CONFIRMED';
-      blockchainResult = {
-        anchored: true,
-        status: 'CONFIRMED',
-        txHash: anchorResult.txHash,
-        blockNumber: anchorResult.blockNumber,
-        gasUsed: anchorResult.gasUsed,
-        recorder: anchorResult.recorder
-      };
-      bcAuditParams = { confirmed: true, anchorResult };
-    } catch (bcErr) {
-      blockchainResult = {
-        anchored: false,
-        status: 'PENDING',
-        message: 'Không thể kết nối EVM hoặc đã neo: ' + bcErr.message
-      };
-      bcAuditParams = { confirmed: false, errorMsg: bcErr.message };
-    }
-
-    // 3. Lưu care_records + blockchain_audits + idempotency COMPLETED nguyên tử trong 1 transaction
+    // 2. Lưu care_records + blockchain_audits (PENDING) + idempotency COMPLETED nguyên tử trong 1 transaction
     try {
       const responseBody = await dbAdapter.transaction(async (tx) => {
         const ins = await tx.insertReturningId(
@@ -192,7 +167,7 @@ exports.addCareRecord = (req, res) => {
             care_code, tree_id, staff_id, caretaker_name, action_type,
             health_before, health_after, notes, image_before_url, image_after_url,
             data_hash, anchor_status, action_date
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))`,
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', COALESCE(?, CURRENT_TIMESTAMP))`,
           [
             actualCareCode,
             actualTreeId,
@@ -205,37 +180,32 @@ exports.addCareRecord = (req, res) => {
             image_before_url || null,
             image_after_url || null,
             dataHash,
-            anchorStatus,
             actualActionDate
           ]
         );
 
-        if (bcAuditParams.confirmed) {
-          const ar = bcAuditParams.anchorResult;
-          await tx.run(
-            `INSERT INTO blockchain_audits (record_type, record_id, data_hash, tx_hash, block_number, recorder_address, status, confirmed_at)
-             VALUES (?, ?, ?, ?, ?, ?, 'CONFIRMED', CURRENT_TIMESTAMP)`,
-            ['CARE_LOG', actualCareCode, dataHash, ar.txHash, ar.blockNumber, ar.recorder]
-          );
-        } else {
-          await tx.run(
-            `INSERT INTO blockchain_audits (record_type, record_id, data_hash, status, last_error)
-             VALUES (?, ?, ?, 'PENDING', ?)`,
-            ['CARE_LOG', actualCareCode, dataHash, bcAuditParams.errorMsg]
-          );
-        }
+        await tx.run(
+          `INSERT INTO blockchain_audits (record_type, record_id, data_hash, status)
+           VALUES (?, ?, ?, 'PENDING')`,
+          ['CARE_LOG', actualCareCode, dataHash]
+        );
 
         const newRecord = await tx.get('SELECT * FROM care_records WHERE id = ?', [ins.id]);
         const body = {
           success: true,
           care_id: ins.id,
           care_code: actualCareCode,
-          message: 'Đã lưu nhật ký bảo dưỡng thực địa và neo Blockchain thành công',
+          message: 'Đã lưu nhật ký bảo dưỡng thực địa và đưa vào hàng đợi neo Blockchain',
           data: {
             ...(newRecord || { id: ins.id, care_code: actualCareCode }),
             data_hash: dataHash
           },
-          blockchain: blockchainResult
+          blockchain: {
+            anchored: false,
+            queued: true,
+            status: 'PENDING',
+            dataHash
+          }
         };
 
         if (typeof req.commitIdempotency === 'function') {
@@ -243,6 +213,15 @@ exports.addCareRecord = (req, res) => {
         }
         return body;
       });
+
+      // 3. Đẩy tác vụ neo Blockchain bất đồng bộ vào hàng đợi bền vững sau khi commit DB
+      const queueJob = await blockchainQueueService.enqueueJob({
+        entityType: 'CARE_LOG',
+        entityId: actualCareCode,
+        payloadHash: dataHash
+      });
+      responseBody.blockchain.jobId = queueJob.jobId;
+      responseBody.blockchain.status = queueJob.status;
 
       await cacheService.invalidateDashboardStats();
       return res.status(201).json(responseBody);

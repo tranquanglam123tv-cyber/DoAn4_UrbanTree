@@ -4,87 +4,191 @@ interface AmbientSunLeavesBackgroundProps {
   isDark?: boolean;
 }
 
+/**
+ * Full-viewport ambient background switching between sunlit daytime canopy
+ * (with anti-glare frosted veil, dynamic sunbeams, and rustling side canopies)
+ * and starry moonlit night canopy (with lunar rays, drifting clouds, and swaying foliage).
+ */
 export const AmbientSunLeavesBackground: React.FC<AmbientSunLeavesBackgroundProps> = ({ isDark = false }) => {
   return (
     <div
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden select-none"
+      style={{ contain: 'strict' }}
       aria-hidden="true"
     >
-      {/* ☀️ 1. ÁNH NẮNG CHIẾU TỰ NHIÊN (SUNLIGHT BEAMS & GLOW TOÀN MÀN HÌNH) */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        {/* Nguồn phát sáng mặt trời ở góc trên bên phải */}
-        <div
-          className={`absolute -top-32 -right-32 sm:-top-48 sm:-right-48 w-[500px] sm:w-[750px] h-[500px] sm:h-[750px] rounded-full blur-3xl animate-ambient-sunglow transition-opacity duration-1000 ${
-            isDark
-              ? 'bg-gradient-to-br from-emerald-500/15 via-teal-400/8 to-transparent opacity-60'
-              : 'bg-gradient-to-br from-amber-300/35 via-emerald-200/25 to-transparent opacity-80'
-          }`}
-        />
-
-        {/* Các dải tia nắng chiếu xéo (God Rays / Light Shafts góc 130 độ) */}
-        <div
-          className={`absolute -top-36 -right-24 w-[140vw] sm:w-[125vw] h-[120vh] origin-top-right animate-ambient-sunbeam transition-opacity duration-1000 ${
-            isDark
-              ? 'opacity-25 mix-blend-screen'
-              : 'opacity-45 mix-blend-soft-light'
-          }`}
-          style={{
-            background: isDark
-              ? 'repeating-linear-gradient(130deg, rgba(16, 185, 129, 0.08) 0px, transparent 80px, rgba(52, 211, 153, 0.05) 160px, transparent 240px, rgba(251, 191, 36, 0.04) 340px, transparent 420px)'
-              : 'repeating-linear-gradient(130deg, rgba(254, 240, 138, 0.22) 0px, transparent 70px, rgba(253, 230, 138, 0.16) 150px, transparent 230px, rgba(167, 243, 208, 0.18) 320px, transparent 400px)',
-            maskImage: 'radial-gradient(ellipse 90% 80% at 85% 10%, black 20%, rgba(0, 0, 0, 0.4) 60%, transparent 95%)',
-            WebkitMaskImage: 'radial-gradient(ellipse 90% 80% at 85% 10%, black 20%, rgba(0, 0, 0, 0.4) 60%, transparent 95%)',
-          }}
-        />
-
-        {/* Luồng sáng nhẹ bổ trợ phía trên bên trái */}
-        <div
-          className={`absolute -top-24 -left-24 w-80 sm:w-96 h-80 sm:h-96 rounded-full blur-3xl transition-opacity duration-1000 ${
-            isDark
-              ? 'bg-emerald-600/5 opacity-40'
-              : 'bg-amber-100/40 opacity-70'
-          }`}
-        />
-      </div>
-
-      {/* 🍃 2. CHỈ 2 LỚP TÁN LÁ NỀN TO DƯỚI CÙNG (FULL MÀN HÌNH, PHÓNG TO 1.3 - 1.5X, BLUR 2PX, OPACITY-15) */}
-      <div
-        className="absolute inset-0 overflow-hidden pointer-events-none"
-        style={{
-          // Radial mask: Vùng tâm màn hình hoàn toàn trong suốt để nội dung chữ & nút nổi bật,
-          // hai bên tán lá ngoài rìa hiển thị êm ái
-          maskImage: 'radial-gradient(ellipse 60% 55% at 50% 45%, transparent 28%, black 78%)',
-          WebkitMaskImage: 'radial-gradient(ellipse 60% 55% at 50% 45%, transparent 28%, black 78%)',
-        }}
-      >
-        {/* Tán lá nền to bên trái: Neo sát mép trái ngoài cùng, phóng to 1.3 - 1.5x, mờ 2px, opacity 15% */}
-        <div
-          className="absolute -left-16 sm:-left-20 lg:-left-28 -top-8 sm:-top-12 w-[420px] sm:w-[580px] md:w-[720px] lg:w-[880px] aspect-[4/3] scale-125 sm:scale-135 lg:scale-150 origin-top-left animate-hero-leaf-bg-l"
-          style={{ animationDelay: '0s' }}
-        >
+      {!isDark ? (
+        /* =========================================================
+           ☀️ DAYTIME MODE: Sunlit Sky & Green Canopy + Anti-Glare
+           ========================================================= */
+        <>
+          {/* 1. Base daytime canopy photo */}
           <img
-            src="/LA.png"
+            src="/bg-day-canopy.jpg"
             alt=""
-            className="w-full h-full object-contain object-top-left transform scale-x-[-1] opacity-[0.15] dark:opacity-[0.10] filter blur-[2px] transition-opacity duration-500"
+            className="absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-700"
             loading="eager"
             decoding="async"
           />
-        </div>
 
-        {/* Tán lá nền to bên phải: Neo sát mép phải ngoài cùng, phóng to 1.3 - 1.5x, mờ 2px, opacity 15% */}
-        <div
-          className="absolute -right-16 sm:-right-20 lg:-right-28 top-0 sm:top-4 w-[400px] sm:w-[560px] md:w-[700px] lg:w-[860px] aspect-[4/3] scale-125 sm:scale-135 lg:scale-150 origin-top-right animate-hero-leaf-bg-r"
-          style={{ animationDelay: '-4s' }}
-        >
+          {/* 2. Rustling left tree canopy strip (stronger wind breeze animation) */}
+          <div
+            className="absolute inset-0 overflow-hidden"
+            style={{
+              maskImage: 'linear-gradient(to right, black 0%, black 24%, transparent 45%)',
+              WebkitMaskImage: 'linear-gradient(to right, black 0%, black 24%, transparent 45%)',
+            }}
+          >
+            <img
+              src="/bg-day-canopy.jpg"
+              alt=""
+              className="w-full h-full object-cover object-center origin-left animate-canopy-rustle-left"
+              loading="eager"
+              decoding="async"
+            />
+          </div>
+
+          {/* 3. Rustling right tree canopy strip (counter-phase breeze) */}
+          <div
+            className="absolute inset-0 overflow-hidden"
+            style={{
+              maskImage: 'linear-gradient(to left, black 0%, black 25%, transparent 46%)',
+              WebkitMaskImage: 'linear-gradient(to left, black 0%, black 25%, transparent 46%)',
+            }}
+          >
+            <img
+              src="/bg-day-canopy.jpg"
+              alt=""
+              className="w-full h-full object-cover object-center origin-right animate-canopy-rustle-right"
+              loading="eager"
+              decoding="async"
+            />
+          </div>
+
+          {/* 4. Dynamic sunbeams aligned directly over the sun (~38% X, ~2% Y) */}
+          <div
+            className="absolute inset-0 mix-blend-screen animate-sun-rays-day"
+            style={{
+              transformOrigin: '38% 4%',
+              background:
+                'conic-gradient(from 142deg at 38% 4%, transparent 0deg, rgba(255,255,255,0.42) 8deg, transparent 18deg, rgba(254,249,195,0.34) 27deg, transparent 38deg, rgba(255,255,255,0.46) 48deg, transparent 60deg, rgba(254,243,199,0.28) 70deg, transparent 84deg)',
+              maskImage: 'radial-gradient(ellipse 75% 85% at 38% 5%, black 5%, rgba(0,0,0,0.45) 48%, transparent 82%)',
+              WebkitMaskImage: 'radial-gradient(ellipse 75% 85% at 38% 5%, black 5%, rgba(0,0,0,0.45) 48%, transparent 82%)',
+            }}
+          />
+
+          {/* Soft breathing solar halo right at sun origin */}
+          <div
+            className="absolute -top-24 left-[22%] w-[44vw] max-w-[540px] aspect-square rounded-full animate-ambient-sunglow"
+            style={{
+              background:
+                'radial-gradient(circle, rgba(255,255,255,0.65) 0%, rgba(254,249,195,0.28) 42%, transparent 72%)',
+            }}
+          />
+
+          {/* 5. Light semi-transparent veil so canopy stays vivid while softening glare behind text */}
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'radial-gradient(ellipse 85% 78% at 50% 48%, rgba(244,248,246,0.28) 0%, rgba(244,248,246,0.18) 58%, rgba(236,245,240,0.10) 100%)',
+            }}
+          />
+        </>
+      ) : (
+        /* =========================================================
+           🌙 NIGHTTIME MODE: Moonlit Canopy, Drifting Clouds & Leaves
+           ========================================================= */
+        <>
+          {/* 1. Base nighttime canopy photo */}
           <img
-            src="/LA.png"
+            src="/bg-night-canopy.jpg"
             alt=""
-            className="w-full h-full object-contain object-top-right opacity-[0.15] dark:opacity-[0.10] filter blur-[2px] transition-opacity duration-500"
+            className="absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-700"
             loading="eager"
             decoding="async"
           />
-        </div>
-      </div>
+
+          {/* 2. Rustling left night canopy strip */}
+          <div
+            className="absolute inset-0 overflow-hidden"
+            style={{
+              maskImage: 'linear-gradient(to right, black 0%, black 24%, transparent 44%)',
+              WebkitMaskImage: 'linear-gradient(to right, black 0%, black 24%, transparent 44%)',
+            }}
+          >
+            <img
+              src="/bg-night-canopy.jpg"
+              alt=""
+              className="w-full h-full object-cover object-center origin-left animate-canopy-rustle-left"
+              loading="eager"
+              decoding="async"
+            />
+          </div>
+
+          {/* 3. Rustling right night canopy strip */}
+          <div
+            className="absolute inset-0 overflow-hidden"
+            style={{
+              maskImage: 'linear-gradient(to left, black 0%, black 25%, transparent 45%)',
+              WebkitMaskImage: 'linear-gradient(to left, black 0%, black 25%, transparent 45%)',
+            }}
+          >
+            <img
+              src="/bg-night-canopy.jpg"
+              alt=""
+              className="w-full h-full object-cover object-center origin-right animate-canopy-rustle-right"
+              loading="eager"
+              decoding="async"
+            />
+          </div>
+
+          {/* 4. Drifting translucent clouds across the night sky */}
+          <div
+            className="absolute inset-x-[-15%] top-[24%] h-[28vh] animate-night-cloud-1"
+            style={{
+              background:
+                'radial-gradient(ellipse 35% 45% at 28% 55%, rgba(148,163,184,0.22) 0%, transparent 72%), radial-gradient(ellipse 40% 50% at 68% 45%, rgba(186,230,253,0.18) 0%, transparent 74%)',
+            }}
+          />
+          <div
+            className="absolute inset-x-[-15%] top-[44%] h-[30vh] animate-night-cloud-2"
+            style={{
+              background:
+                'radial-gradient(ellipse 42% 48% at 45% 50%, rgba(125,211,252,0.14) 0%, transparent 72%), radial-gradient(ellipse 32% 42% at 78% 60%, rgba(148,163,184,0.18) 0%, transparent 75%)',
+            }}
+          />
+
+          {/* 5. Dynamic moonlight beams aligned with the full moon (~39.5% X, ~14% Y) */}
+          <div
+            className="absolute inset-0 mix-blend-screen animate-moon-rays-night"
+            style={{
+              transformOrigin: '39.5% 14%',
+              background:
+                'conic-gradient(from 144deg at 39.5% 14%, transparent 0deg, rgba(224,242,254,0.26) 8deg, transparent 18deg, rgba(186,230,253,0.20) 28deg, transparent 40deg, rgba(224,242,254,0.28) 50deg, transparent 62deg, rgba(167,243,208,0.14) 72deg, transparent 86deg)',
+              maskImage: 'radial-gradient(ellipse 70% 80% at 39.5% 14%, black 6%, rgba(0,0,0,0.45) 48%, transparent 80%)',
+              WebkitMaskImage: 'radial-gradient(ellipse 70% 80% at 39.5% 14%, black 6%, rgba(0,0,0,0.45) 48%, transparent 80%)',
+            }}
+          />
+
+          {/* Lunar halo pulse */}
+          <div
+            className="absolute top-[2%] left-[25%] w-[30vw] max-w-[360px] aspect-square rounded-full animate-ambient-sunglow"
+            style={{
+              background:
+                'radial-gradient(circle, rgba(224,242,254,0.34) 0%, rgba(125,211,252,0.14) 46%, transparent 74%)',
+            }}
+          />
+
+          {/* 6. Deep dark scrim to preserve contrast for dark mode cards & emerald neon accents */}
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'radial-gradient(ellipse 85% 78% at 50% 48%, rgba(7,14,10,0.56) 0%, rgba(7,14,10,0.40) 62%, rgba(4,10,7,0.32) 100%)',
+            }}
+          />
+        </>
+      )}
     </div>
   );
 };

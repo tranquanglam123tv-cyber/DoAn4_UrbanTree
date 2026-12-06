@@ -158,6 +158,8 @@ CREATE TABLE IF NOT EXISTS "trees" (
   "health_status" TEXT DEFAULT 'Tốt',
   "qr_code_url" TEXT,
   "data_hash" TEXT,
+  "is_anchored" INTEGER DEFAULT 0,
+  "tx_hash" TEXT,
   "created_at" TIMESTAMPTZ DEFAULT NOW(),
   "updated_at" TIMESTAMPTZ DEFAULT NOW(),
   "tree_type_id" INTEGER,
@@ -291,6 +293,8 @@ CREATE TABLE IF NOT EXISTS "care_records" (
   "image_after_url" TEXT,
   "data_hash" TEXT,
   "anchor_status" TEXT DEFAULT 'PENDING',
+  "is_anchored" INTEGER DEFAULT 0,
+  "tx_hash" TEXT,
   "created_at" TIMESTAMPTZ DEFAULT NOW(),
   "supersedes_record_id" INTEGER,
   "correction_reason" TEXT,
@@ -488,6 +492,6 @@ CREATE INDEX IF NOT EXISTS idx_incidents_geom ON "incidents" USING GIST ("geom")
 CREATE INDEX IF NOT EXISTS idx_tree_code ON "trees" ("tree_code");
 CREATE INDEX IF NOT EXISTS idx_care_records_wo_tree ON "care_records" ("work_order_id", "tree_id");
 CREATE INDEX IF NOT EXISTS idx_incidents_work_order ON "incidents" ("work_order_id");
-CREATE INDEX IF NOT EXISTS idx_integrity_anchors_hash ON "integrity_anchors" ("payload_hash");
+CREATE INDEX IF NOT EXISTS idx_integrity_anchors_hash ON "integrity_anchors" ("sha256_hash");
 CREATE INDEX IF NOT EXISTS idx_integrity_anchors_type_id ON "integrity_anchors" ("record_type", "record_id");
-CREATE INDEX IF NOT EXISTS idx_notifications_user ON "notifications" ("recipient_user_id", "is_read", "created_at");
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON "notifications" ("user_id", "is_read", "created_at");

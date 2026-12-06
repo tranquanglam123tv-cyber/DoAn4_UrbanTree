@@ -484,7 +484,18 @@ export const Header: React.FC<HeaderProps> = ({
                       </div>
                     )}
 
-                    <div className="pt-1 border-t border-slate-100 dark:border-slate-800">
+                    <div className="pt-1 border-t border-slate-100 dark:border-slate-800 space-y-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onOpenLogin();
+                          setIsProfileOpen(false);
+                        }}
+                        className="w-full text-left px-3 py-1.5 rounded-xl text-xs flex items-center gap-2 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer"
+                      >
+                        <LogIn className="w-3.5 h-3.5" />
+                        <span>Đăng nhập tài khoản</span>
+                      </button>
                       <button
                         type="button"
                         onClick={() => {

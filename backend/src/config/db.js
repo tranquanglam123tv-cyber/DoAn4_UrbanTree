@@ -20,8 +20,12 @@ function addColumnIfNotExists(tableName, columnName, columnDef) {
 
 // Khởi tạo các bảng cho cơ sở dữ liệu tuân thủ 100% sơ đồ UrbanTree_ERD.puml
 db.serialize(() => {
-  // Kích hoạt chế độ Foreign Keys trong SQLite
+  // Kích hoạt chế độ Foreign Keys & tối ưu đồng thời (WAL) cho SQLite khi nhiều người truy cập
   db.run("PRAGMA foreign_keys = ON;");
+  db.run("PRAGMA journal_mode = WAL;");
+  db.run("PRAGMA synchronous = NORMAL;");
+  db.run("PRAGMA busy_timeout = 5000;");
+  db.run("PRAGMA cache_size = -16000;");
 
   // ==============================================================
   // 1. NHÓM QUẢN TRỊ NGƯỜI DÙNG & PHÂN QUYỀN (users)
@@ -82,6 +86,8 @@ db.serialize(() => {
       qr_code_url TEXT,
       image_url TEXT,
       data_hash TEXT,
+      is_anchored INTEGER DEFAULT 0,
+      tx_hash TEXT,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (tree_type_id) REFERENCES tree_types(id) ON DELETE SET NULL
@@ -101,6 +107,8 @@ db.serialize(() => {
   addColumnIfNotExists('trees', 'felling_reason', 'TEXT');
   addColumnIfNotExists('trees', 'approved_by', 'TEXT');
   addColumnIfNotExists('trees', 'felled_at', 'DATETIME');
+  addColumnIfNotExists('trees', 'is_anchored', 'INTEGER DEFAULT 0');
+  addColumnIfNotExists('trees', 'tx_hash', 'TEXT');
 
   // ==============================================================
   // 4. NHÓM NHẬT KÝ CHĂM SÓC THỰC ĐỊA (care_records)
@@ -120,6 +128,8 @@ db.serialize(() => {
       image_after_url TEXT,
       data_hash TEXT,
       anchor_status TEXT DEFAULT 'PENDING' CHECK(anchor_status IN ('PENDING', 'CONFIRMED', 'FAILED')),
+      is_anchored INTEGER DEFAULT 0,
+      tx_hash TEXT,
       action_date DATETIME DEFAULT CURRENT_TIMESTAMP,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (tree_id) REFERENCES trees(id) ON DELETE CASCADE,
@@ -134,6 +144,8 @@ db.serialize(() => {
   addColumnIfNotExists('care_records', 'health_after', 'TEXT');
   addColumnIfNotExists('care_records', 'image_before_url', 'TEXT');
   addColumnIfNotExists('care_records', 'image_after_url', 'TEXT');
+  addColumnIfNotExists('care_records', 'is_anchored', 'INTEGER DEFAULT 0');
+  addColumnIfNotExists('care_records', 'tx_hash', 'TEXT');
   addColumnIfNotExists('care_records', 'data_hash', 'TEXT');
   addColumnIfNotExists('care_records', 'anchor_status', "TEXT DEFAULT 'PENDING'");
   addColumnIfNotExists('care_records', 'created_at', 'DATETIME DEFAULT CURRENT_TIMESTAMP');
@@ -743,6 +755,36 @@ db.serialize(() => {
   db.run(`CREATE INDEX IF NOT EXISTS idx_campaigns_status ON campaigns(status);`);
   db.run(`CREATE INDEX IF NOT EXISTS idx_campaigns_type ON campaigns(type);`);
   addColumnIfNotExists('work_orders', 'campaign_id', 'TEXT');
+
+  // ==============================================================
+  // 16. SỔ CÁI BẢO CHỨNG TOÀN VẸN CỐ ĐỊNH (integrity_anchors)
+  // ==============================================================
+  db.run(`
+    CREATE TABLE IF NOT EXISTS integrity_anchors (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      record_type TEXT NOT NULL CHECK(record_type IN ('TREE_PROFILE', 'CARE_RECORD', 'INCIDENT_REPORT')),
+      record_id TEXT NOT NULL,
+      canonical_payload TEXT NOT NULL,
+      sha256_hash TEXT NOT NULL,
+      tx_hash TEXT NOT NULL,
+      block_number INTEGER NOT NULL,
+      anchored_at DATETIME NOT NULL,
+      anchor_status TEXT NOT NULL DEFAULT 'CONFIRMED',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(record_type, record_id)
+    )
+  `);
+  db.run(`CREATE INDEX IF NOT EXISTS idx_integrity_anchors_type_id ON integrity_anchors(record_type, record_id);`);
+  db.run(`CREATE INDEX IF NOT EXISTS idx_integrity_anchors_hash ON integrity_anchors(sha256_hash);`);
+
+  // ⚡ Composite & Lookup Indexes cho truy vấn tải cao (tránh Full Table Scan)
+  db.run(`CREATE INDEX IF NOT EXISTS idx_trees_health_status ON trees(health_status, status);`);
+  db.run(`CREATE INDEX IF NOT EXISTS idx_trees_geo ON trees(latitude, longitude);`);
+  db.run(`CREATE INDEX IF NOT EXISTS idx_trees_species ON trees(species);`);
+  db.run(`CREATE INDEX IF NOT EXISTS idx_incidents_status ON incidents(status, reported_at);`);
+  db.run(`CREATE INDEX IF NOT EXISTS idx_incidents_tracking ON incidents(tracking_code);`);
+  db.run(`CREATE INDEX IF NOT EXISTS idx_incidents_tree ON incidents(tree_id);`);
+  db.run(`CREATE INDEX IF NOT EXISTS idx_care_records_tree_date ON care_records(tree_id, created_at);`);
 });
 
 module.exports = db;

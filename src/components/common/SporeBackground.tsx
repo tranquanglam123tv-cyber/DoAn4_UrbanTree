@@ -53,7 +53,7 @@ export const SporeBackground: React.FC<SporeBackgroundProps> = ({ isDark = false
 
     // Bảng màu cho Light Mode
     const lightColors = ['#059669', '#10B981', '#34D399', '#FBBF24', '#6EE7B7'];
-    const totalParticles = window.innerWidth < 768 ? 40 : 85;
+    const totalParticles = window.innerWidth < 768 ? 16 : 36;
 
     class FireflyParticle {
       x: number;
@@ -129,43 +129,56 @@ export const SporeBackground: React.FC<SporeBackgroundProps> = ({ isDark = false
 
       draw() {
         if (!ctx) return;
-        ctx.save();
-        ctx.globalAlpha = this.opacity;
         ctx.fillStyle = this.currentColor;
 
         if (isDark) {
-          // Ánh sáng tỏa ra xung quanh (shadowColor) đổi đồng bộ theo màu hạt để phát quang tự nhiên
-          ctx.shadowColor = this.currentColor;
-          ctx.shadowBlur = this.size * 3.5 + 4;
+          // Fast 2-circle soft glow (avoids expensive CPU ctx.shadowBlur Gaussian pass)
+          ctx.globalAlpha = this.opacity * 0.22;
+          ctx.beginPath();
+          ctx.arc(this.x, this.y, this.size * 2.6, 0, Math.PI * 2);
+          ctx.fill();
         }
 
+        ctx.globalAlpha = this.opacity;
         ctx.beginPath();
         ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
         ctx.fill();
-        ctx.restore();
       }
     }
 
     const particles = Array.from({ length: totalParticles }, () => new FireflyParticle());
+    let lastFrameTime = 0;
+    const FRAME_INTERVAL_MS = 33; // ~30 FPS cap for smooth ambient motion with minimal GPU load
 
-    const loop = () => {
-      // Tự động tạm dừng animation nếu tab đang ẩn trong nền để tiết kiệm 100% CPU/Pin
-      if (document.hidden) {
-        animId = requestAnimationFrame(loop);
-        return;
-      }
+    const loop = (now: number) => {
+      if (document.hidden) return;
+      animId = requestAnimationFrame(loop);
+
+      if (now - lastFrameTime < FRAME_INTERVAL_MS) return;
+      lastFrameTime = now;
 
       ctx.clearRect(0, 0, w, h);
       for (let i = 0; i < particles.length; i++) {
         particles[i].update();
         particles[i].draw();
       }
-      animId = requestAnimationFrame(loop);
+      ctx.globalAlpha = 1;
     };
-    loop();
+
+    const onVisibilityChange = () => {
+      if (!document.hidden) {
+        lastFrameTime = 0;
+        animId = requestAnimationFrame(loop);
+      } else {
+        cancelAnimationFrame(animId);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    animId = requestAnimationFrame(loop);
 
     return () => {
       window.removeEventListener('resize', onResize);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       cancelAnimationFrame(animId);
     };
   }, [isDark]);

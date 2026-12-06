@@ -2,7 +2,7 @@ const QRCode = require('qrcode');
 const Tree = require('../models/Tree');
 const dbAdapter = require('../config/dbAdapter');
 const hashService = require('../services/hashService');
-const blockchainClient = require('../services/blockchainClient');
+const blockchainQueueService = require('../services/blockchainQueueService');
 const cacheService = require('../services/cacheService');
 
 /**
@@ -178,30 +178,7 @@ exports.createTree = async (req, res) => {
     };
     const dataHash = hashService.hashTreeProfile(treeProfileData);
 
-    // 4. Neo Blockchain trước (không giữ DB transaction khi chờ EVM)
-    let blockchainResult = null;
-    let bcAuditParams = null;
-    try {
-      const anchorResult = await blockchainClient.anchor(actualCode, 'TREE_PROFILE', dataHash);
-      blockchainResult = {
-        anchored: true,
-        status: 'CONFIRMED',
-        txHash: anchorResult.txHash,
-        blockNumber: anchorResult.blockNumber,
-        gasUsed: anchorResult.gasUsed,
-        recorder: anchorResult.recorder
-      };
-      bcAuditParams = { confirmed: true, anchorResult };
-    } catch (bcErr) {
-      blockchainResult = {
-        anchored: false,
-        status: 'PENDING',
-        message: 'Không thể kết nối EVM hoặc bản ghi đã neo: ' + bcErr.message
-      };
-      bcAuditParams = { confirmed: false, errorMsg: bcErr.message };
-    }
-
-    // 5. Lưu cây + blockchain_audits + idempotency COMPLETED nguyên tử trong 1 transaction
+    // 4. Lưu cây + blockchain_audits (PENDING) + idempotency COMPLETED nguyên tử trong 1 transaction
     const responseBody = await dbAdapter.transaction(async (tx) => {
       const ins = await tx.insertReturningId(
         `INSERT INTO trees (
@@ -228,30 +205,26 @@ exports.createTree = async (req, res) => {
         ]
       );
 
-      if (bcAuditParams.confirmed) {
-        const ar = bcAuditParams.anchorResult;
-        await tx.run(
-          `INSERT INTO blockchain_audits (record_type, record_id, data_hash, tx_hash, block_number, recorder_address, status, confirmed_at)
-           VALUES (?, ?, ?, ?, ?, ?, 'CONFIRMED', CURRENT_TIMESTAMP)`,
-          ['TREE_PROFILE', actualCode, dataHash, ar.txHash, ar.blockNumber, ar.recorder]
-        );
-      } else {
-        await tx.run(
-          `INSERT INTO blockchain_audits (record_type, record_id, data_hash, status, last_error)
-           VALUES (?, ?, ?, 'PENDING', ?)`,
-          ['TREE_PROFILE', actualCode, dataHash, bcAuditParams.errorMsg]
-        );
-      }
+      await tx.run(
+        `INSERT INTO blockchain_audits (record_type, record_id, data_hash, status)
+         VALUES (?, ?, ?, 'PENDING')`,
+        ['TREE_PROFILE', actualCode, dataHash]
+      );
 
       const newTree = await tx.get('SELECT * FROM trees WHERE id = ?', [ins.id]);
       const body = {
         success: true,
-        message: 'Thêm mới cây xanh, tự sinh mã QR và neo Blockchain thành công',
+        message: 'Thêm mới cây xanh, tự sinh mã QR và đưa vào hàng đợi neo Blockchain thành công',
         data: {
           ...(newTree || { id: ins.id, tree_code: actualCode }),
           data_hash: dataHash
         },
-        blockchain: blockchainResult
+        blockchain: {
+          anchored: false,
+          queued: true,
+          status: 'PENDING',
+          dataHash
+        }
       };
 
       if (typeof req.commitIdempotency === 'function') {
@@ -259,6 +232,15 @@ exports.createTree = async (req, res) => {
       }
       return body;
     });
+
+    // 5. Đẩy tác vụ neo Blockchain bất đồng bộ vào hàng đợi bền vững sau khi commit DB
+    const queueJob = await blockchainQueueService.enqueueJob({
+      entityType: 'TREE_PROFILE',
+      entityId: actualCode,
+      payloadHash: dataHash
+    });
+    responseBody.blockchain.jobId = queueJob.jobId;
+    responseBody.blockchain.status = queueJob.status;
 
     await cacheService.invalidateDashboardStats();
     return res.status(201).json(responseBody);
@@ -493,6 +475,26 @@ exports.updateTree = async (req, res) => {
     });
 
     if (result.status === 200) {
+      try {
+        const updatedTree = await dbAdapter.get('SELECT * FROM trees WHERE id = ? OR tree_code = ?', [id, id]);
+        if (updatedTree && updatedTree.tree_code && updatedTree.species) {
+          const newHash = hashService.hashTreeProfile(updatedTree);
+          const versionedRecordId = `${updatedTree.tree_code}:v${updatedTree.version || 1}`;
+          await dbAdapter.run('UPDATE trees SET data_hash = ?, is_anchored = 0 WHERE id = ?', [newHash, updatedTree.id]);
+          await dbAdapter.run(
+            `INSERT INTO blockchain_audits (record_type, record_id, data_hash, status) VALUES (?, ?, ?, 'PENDING')`,
+            ['TREE_PROFILE', versionedRecordId, newHash]
+          );
+          const qJob = await blockchainQueueService.enqueueJob({
+            entityType: 'TREE_PROFILE',
+            entityId: versionedRecordId,
+            payloadHash: newHash
+          });
+          result.body.blockchain = { queued: true, jobId: qJob.jobId, status: qJob.status, recordId: versionedRecordId, dataHash: newHash };
+        }
+      } catch (qErr) {
+        // Không làm hỏng response cập nhật cây nếu hàng đợi tạm thời lỗi
+      }
       await cacheService.invalidateDashboardStats();
     }
     return res.status(result.status).json(result.body);

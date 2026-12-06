@@ -637,7 +637,57 @@ export const INITIAL_TREES: Tree[] = [
     createdAt: '2026-02-15T08:00:00.000Z',
     updatedAt: '2026-11-01T04:30:00.000Z',
   },
+  // --- CÂY TRẺ / MỚI TRỒNG LOẠI 1 (CHỐNG CỌC & TƯỚI DƯỠNG ẨM) ---
+  {
+    id: 'tree-new-01',
+    publicCode: 'TREE-NEW-01',
+    streetCode: 'HV-02',
+    streetCorridor: 'Đại lộ Hòa Bình',
+    houseNumberMilestone: 'Công viên Lưu Hữu Phước (Khu mới trồng)',
+    sequenceNumber: 2,
+    treeTypeId: 'type-chuongvang',
+    displayName: 'Cây Chuông Vàng Mới Trồng #01',
+    address: 'Công viên Lưu Hữu Phước, Đại lộ Hòa Bình, Quận Ninh Kiều, Cần Thơ',
+    latitude: 10.03695,
+    longitude: 105.78295,
+    plantedAt: '2026-06-15',
+    healthStatus: 'GOOD',
+    diameterCm: 14,
+    heightM: 3.8,
+    imageUrl: 'https://images.unsplash.com/photo-1518531933037-91b2f5f229cc?auto=format&fit=crop&w=800&q=80',
+    isActive: true,
+    createdAt: '2026-06-15T08:00:00.000Z',
+    updatedAt: '2026-11-01T04:30:00.000Z',
+  },
+  {
+    id: 'tree-new-02',
+    publicCode: 'TREE-NEW-02',
+    streetCode: 'CR-02',
+    streetCorridor: 'Đại lộ Võ Nguyên Giáp',
+    houseNumberMilestone: 'Nút giao Khu đô thị Nam Cần Thơ',
+    sequenceNumber: 2,
+    treeTypeId: 'type-bang',
+    displayName: 'Cây Bàng Đài Loan Mới Trồng #02',
+    address: 'Đại lộ Võ Nguyên Giáp, Phường Hưng Phú, Quận Cái Răng, Cần Thơ',
+    latitude: 10.0131,
+    longitude: 105.7991,
+    plantedAt: '2026-07-20',
+    healthStatus: 'GOOD',
+    diameterCm: 16,
+    heightM: 4.5,
+    imageUrl: 'https://images.unsplash.com/photo-1542273917363-3b1817f69a2d?auto=format&fit=crop&w=800&q=80',
+    isActive: true,
+    createdAt: '2026-07-20T08:00:00.000Z',
+    updatedAt: '2026-11-01T04:30:00.000Z',
+  },
 ];
+
+const daysAgoIso = (days: number, hour = 9) => {
+  const d = new Date();
+  d.setDate(d.getDate() - days);
+  d.setHours(hour, 15, 0, 0);
+  return d.toISOString();
+};
 
 export const INITIAL_CARE_RECORDS: CareRecord[] = [
   {
@@ -651,8 +701,8 @@ export const INITIAL_CARE_RECORDS: CareRecord[] = [
     notes: 'Đã cắt tỉa cành khô sà thấp, tạo thông thoáng tán lá đón mùa mưa bão.',
     equipmentUsed: 'Xe thang tự hành 18m & Cưa xích Stihl MS-194T trên cao',
     chemicalsUsed: 'Keo liền sẹo cây Tree Seal & Sơn vôi sát trùng gốc',
-    performedAt: '2026-10-15T08:30:00.000Z',
-    createdAt: '2026-10-15T08:30:00.000Z',
+    performedAt: daysAgoIso(0, 8),
+    createdAt: daysAgoIso(0, 8),
   },
   {
     id: 'care-002',
@@ -665,8 +715,8 @@ export const INITIAL_CARE_RECORDS: CareRecord[] = [
     notes: 'Xử lý mối đất và sâu đục thân bằng chế phẩm sinh học an toàn đô thị.',
     equipmentUsed: 'Bình xịt áp lực cao Stihl SR-450',
     chemicalsUsed: 'Chế phẩm sinh học nấm đối kháng Trichoderma & Vôi bột',
-    performedAt: '2026-10-22T09:15:00.000Z',
-    createdAt: '2026-10-22T09:15:00.000Z',
+    performedAt: daysAgoIso(1, 9),
+    createdAt: daysAgoIso(1, 9),
   },
   {
     id: 'care-003',
@@ -679,8 +729,176 @@ export const INITIAL_CARE_RECORDS: CareRecord[] = [
     notes: 'Bón phân hữu cơ vi sinh cung cấp dinh dưỡng kích rễ vùng ven sông.',
     equipmentUsed: 'Xe bồn tưới chuyên dụng 5m3 & Dụng cụ xới rễ RPZ',
     chemicalsUsed: 'Phân bón hữu cơ vi sinh NPK sinh học kích rễ',
-    performedAt: '2026-10-28T07:45:00.000Z',
-    createdAt: '2026-10-28T07:45:00.000Z',
+    performedAt: daysAgoIso(2, 7),
+    createdAt: daysAgoIso(2, 7),
+  },
+  {
+    id: 'care-004',
+    treeId: 'tree-005',
+    staffUserId: 'user-staff-1',
+    staffName: 'Trần Quang Lâm',
+    actionType: 'WATERING',
+    healthBefore: 'GOOD',
+    healthAfter: 'GOOD',
+    notes: 'Tưới áp lực bổ sung độ ẩm vùng rễ sau đợt nắng nóng đầu tuần.',
+    equipmentUsed: 'Xe bồn phun áp lực 8m3',
+    chemicalsUsed: 'Nước sạch đô thị pha vi sinh giữ ẩm',
+    performedAt: daysAgoIso(3, 10),
+    createdAt: daysAgoIso(3, 10),
+  },
+  {
+    id: 'care-005',
+    treeId: 'tree-006',
+    staffUserId: 'user-staff-2',
+    staffName: 'Lê Tuấn Anh',
+    actionType: 'PRUNING',
+    healthBefore: 'FAIR',
+    healthAfter: 'GOOD',
+    notes: 'Tỉa gọn tán che khuất đèn tín hiệu giao thông ngã tư 30/4.',
+    equipmentUsed: 'Xe thang nâng 22m & Máy cắt cành thủy lực',
+    chemicalsUsed: 'Keo liền sẹo sinh học',
+    performedAt: daysAgoIso(4, 14),
+    createdAt: daysAgoIso(4, 14),
+  },
+  {
+    id: 'care-006',
+    treeId: 'tree-003',
+    staffUserId: 'user-staff-2',
+    staffName: 'Lê Tuấn Anh',
+    actionType: 'WATERING',
+    healthBefore: 'FAIR',
+    healthAfter: 'GOOD',
+    notes: 'Tưới dưỡng rễ và vệ sinh bồn gốc tuyến đường 3/2.',
+    equipmentUsed: 'Xe bồn tưới chuyên dụng 5m3',
+    chemicalsUsed: 'Không',
+    performedAt: daysAgoIso(5, 8),
+    createdAt: daysAgoIso(5, 8),
+  },
+  {
+    id: 'care-007',
+    treeId: 'tree-new-01',
+    staffUserId: 'user-staff-1',
+    staffName: 'Trần Quang Lâm',
+    actionType: 'WATERING',
+    healthBefore: 'GOOD',
+    healthAfter: 'GOOD',
+    notes: 'Tưới dưỡng ẩm định kỳ và kiểm tra dây néo chống cọc cho cây mới trồng.',
+    equipmentUsed: 'Xe bồn tưới 3m3 & Dây chằng chống gió',
+    chemicalsUsed: 'Dung dịch kích rễ sinh học B1',
+    performedAt: daysAgoIso(6, 10),
+    createdAt: daysAgoIso(6, 10),
+  },
+  {
+    id: 'care-008',
+    treeId: 'tree-004',
+    staffUserId: 'user-staff-2',
+    staffName: 'Lê Tuấn Anh',
+    actionType: 'WATERING',
+    healthBefore: 'GOOD',
+    healthAfter: 'GOOD',
+    notes: 'Tưới bổ sung dọc kè Sông Hậu buổi chiều.',
+    equipmentUsed: 'Xe bồn tưới 5m3',
+    chemicalsUsed: 'Không',
+    performedAt: daysAgoIso(0, 15),
+    createdAt: daysAgoIso(0, 15),
+  },
+  {
+    id: 'care-009',
+    treeId: 'tree-cr-01',
+    staffUserId: 'user-staff-1',
+    staffName: 'Trần Quang Lâm',
+    actionType: 'FERTILIZING',
+    healthBefore: 'GOOD',
+    healthAfter: 'GOOD',
+    notes: 'Bón phân hữu cơ định kỳ tuyến Võ Nguyên Giáp.',
+    equipmentUsed: 'Dụng cụ xới rễ RPZ',
+    chemicalsUsed: 'Phân hữu cơ vi sinh',
+    performedAt: daysAgoIso(0, 11),
+    createdAt: daysAgoIso(0, 11),
+  },
+  {
+    id: 'care-010',
+    treeId: 'tree-005',
+    staffUserId: 'user-staff-1',
+    staffName: 'Trần Quang Lâm',
+    actionType: 'PRUNING',
+    healthBefore: 'GOOD',
+    healthAfter: 'GOOD',
+    notes: 'Cắt tỉa tạo tán khu vực Cầu Đi Bộ Ninh Kiều.',
+    equipmentUsed: 'Máy cắt tỉa tầm cao Stihl',
+    chemicalsUsed: 'Keo liền sẹo Tree Seal',
+    performedAt: daysAgoIso(1, 14),
+    createdAt: daysAgoIso(1, 14),
+  },
+  {
+    id: 'care-011',
+    treeId: 'tree-new-02',
+    staffUserId: 'user-staff-2',
+    staffName: 'Lê Tuấn Anh',
+    actionType: 'WATERING',
+    healthBefore: 'GOOD',
+    healthAfter: 'GOOD',
+    notes: 'Tưới dưỡng ẩm cây mới trồng khu đô thị Nam Cần Thơ.',
+    equipmentUsed: 'Xe bồn tưới 3m3',
+    chemicalsUsed: 'Dung dịch kích rễ B1',
+    performedAt: daysAgoIso(2, 16),
+    createdAt: daysAgoIso(2, 16),
+  },
+  {
+    id: 'care-012',
+    treeId: 'tree-001',
+    staffUserId: 'user-staff-1',
+    staffName: 'Trần Quang Lâm',
+    actionType: 'PEST_CONTROL',
+    healthBefore: 'FAIR',
+    healthAfter: 'GOOD',
+    notes: 'Phun chế phẩm sinh học phòng rệp sáp lá non.',
+    equipmentUsed: 'Bình xịt áp lực cao Stihl SR-450',
+    chemicalsUsed: 'Chế phẩm sinh học Neem Oil',
+    performedAt: daysAgoIso(2, 10),
+    createdAt: daysAgoIso(2, 10),
+  },
+  {
+    id: 'care-013',
+    treeId: 'tree-002',
+    staffUserId: 'user-staff-2',
+    staffName: 'Lê Tuấn Anh',
+    actionType: 'PRUNING',
+    healthBefore: 'POOR',
+    healthAfter: 'FAIR',
+    notes: 'Cắt bỏ cành khô vướng dây cáp đường Ngô Quyền.',
+    equipmentUsed: 'Xe thang nâng 18m',
+    chemicalsUsed: 'Keo liền sẹo sinh học',
+    performedAt: daysAgoIso(3, 15),
+    createdAt: daysAgoIso(3, 15),
+  },
+  {
+    id: 'care-014',
+    treeId: 'tree-006',
+    staffUserId: 'user-staff-1',
+    staffName: 'Trần Quang Lâm',
+    actionType: 'FERTILIZING',
+    healthBefore: 'GOOD',
+    healthAfter: 'GOOD',
+    notes: 'Bổ sung phân vi lượng cải tạo đất bồn cây 30/4.',
+    equipmentUsed: 'Dụng cụ xới rễ RPZ',
+    chemicalsUsed: 'Phân bón NPK vi sinh',
+    performedAt: daysAgoIso(4, 9),
+    createdAt: daysAgoIso(4, 9),
+  },
+  {
+    id: 'care-015',
+    treeId: 'tree-004',
+    staffUserId: 'user-staff-2',
+    staffName: 'Lê Tuấn Anh',
+    actionType: 'PRUNING',
+    healthBefore: 'GOOD',
+    healthAfter: 'GOOD',
+    notes: 'Tỉa cành vượt đảm bảo tầm nhìn giao thông.',
+    equipmentUsed: 'Xe thang tự hành 18m',
+    chemicalsUsed: 'Không',
+    performedAt: daysAgoIso(6, 14),
+    createdAt: daysAgoIso(6, 14),
   },
 ];
 
@@ -740,6 +958,61 @@ export const INITIAL_INCIDENTS: Incident[] = [
     createdAt: new Date(Date.now() - 360 * 60 * 1000).toISOString(),
     resolvedAt: new Date(Date.now() - 180 * 60 * 1000).toISOString(), // Giải quyết sau 3 giờ -> Đạt chuẩn SLA 24 giờ
     updatedAt: new Date(Date.now() - 180 * 60 * 1000).toISOString(),
+  },
+  {
+    id: 'inc-004',
+    publicCode: 'INC-62915',
+    treeId: 'tree-004',
+    reporterName: 'Nguyễn Văn An',
+    reporterPhone: '0903847291',
+    description: 'Nhánh cây xà cừ sà thấp che khuất biển báo giao thông đoạn gần Bến Ninh Kiều, cần tỉa gọn.',
+    latitude: 10.03382,
+    longitude: 105.78814,
+    address: 'Đường Hai Bà Trưng, Bến Ninh Kiều, Cần Thơ',
+    severity: 'MEDIUM',
+    status: 'RESOLVED',
+    assignedToUserId: 'user-staff-1',
+    assignedToName: 'Trần Quang Lâm',
+    reportedAt: new Date(Date.now() - 48 * 3600 * 1000).toISOString(),
+    createdAt: new Date(Date.now() - 48 * 3600 * 1000).toISOString(),
+    resolvedAt: new Date(Date.now() - 44 * 3600 * 1000).toISOString(),
+    updatedAt: new Date(Date.now() - 44 * 3600 * 1000).toISOString(),
+  },
+  {
+    id: 'inc-005',
+    publicCode: 'INC-49831',
+    treeId: 'tree-005',
+    reporterName: 'Nguyễn Văn An',
+    reporterPhone: '0903847291',
+    description: 'Đất quanh bồn gốc bị lún nhẹ sau mưa lớn, cần kiểm tra độ vững chắc của rễ.',
+    latitude: 10.04115,
+    longitude: 105.76721,
+    address: 'Đường Mậu Thân, Quận Ninh Kiều, Cần Thơ',
+    severity: 'LOW',
+    status: 'ASSIGNED',
+    assignedToUserId: 'user-staff-2',
+    assignedToName: 'Lê Tuấn Anh',
+    reportedAt: new Date(Date.now() - 5 * 3600 * 1000).toISOString(),
+    createdAt: new Date(Date.now() - 5 * 3600 * 1000).toISOString(),
+    updatedAt: new Date(Date.now() - 4 * 3600 * 1000).toISOString(),
+  },
+  {
+    id: 'inc-006',
+    publicCode: 'INC-38412',
+    treeId: 'tree-002',
+    reporterName: 'Phạm Quốc Bảo',
+    reporterPhone: '0939112456',
+    description: 'Người dân phản ánh lại sau khi xử lý tạm: cành khô trên cao vẫn còn vướng dây cáp viễn thông khi gió lớn.',
+    latitude: 10.03612,
+    longitude: 105.78788,
+    address: 'Đường Ngô Quyền, Quận Ninh Kiều, Cần Thơ',
+    severity: 'HIGH',
+    status: 'REOPENED',
+    assignedToUserId: 'user-staff-1',
+    assignedToName: 'Trần Quang Lâm',
+    reportedAt: new Date(Date.now() - 2 * 3600 * 1000).toISOString(),
+    createdAt: new Date(Date.now() - 2 * 3600 * 1000).toISOString(),
+    updatedAt: new Date(Date.now() - 45 * 60 * 1000).toISOString(),
   },
 ];
 
@@ -987,6 +1260,10 @@ class StorageService {
 
   constructor() {
     this.init();
+    blockchainService.setAuthTokenProvider(() => {
+      if (!this.isBrowser() || this.activeUser?.role === 'CITIZEN') return null;
+      return this.getBackendAuthToken();
+    });
   }
 
   private isBrowser(): boolean {
@@ -1120,42 +1397,53 @@ class StorageService {
         this.routes = JSON.parse(localStorage.getItem(ROUTES_STORAGE_KEY) || JSON.stringify(INITIAL_ROUTES));
         this.teams = JSON.parse(localStorage.getItem(TEAMS_STORAGE_KEY) || JSON.stringify(INITIAL_TEAMS));
         this.equipment = JSON.parse(localStorage.getItem(EQUIPMENT_STORAGE_KEY) || JSON.stringify(INITIAL_EQUIPMENT));
-        // Khởi tạo Work Orders từ localStorage và loại bỏ toàn bộ dữ liệu mock cũ (wo-ct-2026-*)
+        // Khởi tạo Work Orders từ localStorage; nếu trống thì nạp 4 lệnh mẫu thực tế
         const storedOrders = localStorage.getItem(WORK_ORDERS_STORAGE_KEY);
         if (storedOrders) {
           try {
             const parsed = JSON.parse(storedOrders);
-            this.workOrders = Array.isArray(parsed)
+            const cleaned = Array.isArray(parsed)
               ? parsed.filter((w: any) => !w.id?.startsWith('wo-ct-2026-'))
               : [];
+            this.workOrders = cleaned.length > 0 ? cleaned : [...INITIAL_WORK_ORDERS];
           } catch {
-            this.workOrders = [];
+            this.workOrders = [...INITIAL_WORK_ORDERS];
           }
         } else {
-          this.workOrders = [];
+          this.workOrders = [...INITIAL_WORK_ORDERS];
+        }
+        const existingWoIds = new Set(this.workOrders.map((w) => w.id));
+        for (const seedWo of INITIAL_WORK_ORDERS) {
+          if (!existingWoIds.has(seedWo.id)) {
+            this.workOrders.push(seedWo);
+          }
+        }
+
+        // Bổ sung nhật ký chăm sóc 7 ngày gần nhất & phản ánh công dân mẫu nếu cache cũ chưa có
+        const sevenDaysAgoMs = Date.now() - 7 * 24 * 3600 * 1000;
+        const hasRecentCare = this.careRecords.some((c) => new Date(c.createdAt || (c as any).performedAt || 0).getTime() >= sevenDaysAgoMs);
+        const existingCareIds = new Set(this.careRecords.map((c) => c.id));
+        for (const seedCare of INITIAL_CARE_RECORDS) {
+          if (!existingCareIds.has(seedCare.id)) {
+            this.careRecords.push(seedCare);
+          } else if (!hasRecentCare) {
+            const idx = this.careRecords.findIndex((c) => c.id === seedCare.id);
+            if (idx >= 0) this.careRecords[idx] = seedCare;
+          }
+        }
+        const existingIncIds = new Set(this.incidents.map((i) => i.id));
+        for (const seedInc of INITIAL_INCIDENTS) {
+          if (!existingIncIds.has(seedInc.id)) {
+            this.incidents.push(seedInc);
+          }
         }
         this.workOrderItems = JSON.parse(localStorage.getItem(WORK_ORDER_ITEMS_STORAGE_KEY) || '[]');
         this.workOrderHistory = JSON.parse(localStorage.getItem(WORK_ORDER_HISTORY_STORAGE_KEY) || '[]');
         this.maintenanceRules = JSON.parse(localStorage.getItem(MAINTENANCE_RULES_STORAGE_KEY) || JSON.stringify(INITIAL_MAINTENANCE_RULES));
         this.slaPolicies = JSON.parse(localStorage.getItem(SLA_POLICIES_STORAGE_KEY) || JSON.stringify(INITIAL_SLA_POLICIES));
 
-        // Đảm bảo Blockchain Ledger luôn có bản ghi đối soát cho toàn bộ cây mẫu
-        if (blockchainService.getAllAnchors().length === 0) {
-          for (const tree of this.trees) {
-            const { hash, canonicalJson } = computeRecordHash('TREE_PROFILE', tree);
-            tree.payloadVersion = 1;
-            tree.payloadHash = hash;
-            blockchainService.anchorRecord({
-              recordType: 'TREE_PROFILE',
-              recordId: tree.id,
-              hash,
-              canonicalJson,
-            }).then((receipt) => {
-              tree.anchorStatus = receipt.status;
-              tree.txHash = receipt.txHash;
-            });
-          }
-        }
+        // Đảm bảo Blockchain Ledger luôn có bản ghi đối soát cho cây mẫu, nhật ký & sự cố
+        this.seedBlockchainDemoAnchors();
       } else {
         this.resetToDefaults();
       }
@@ -1168,11 +1456,18 @@ class StorageService {
     this.syncFromIndexedDB();
   }
 
-  public async syncWithBackendServer(): Promise<boolean> {
+  public async syncWithBackendServer(forceFull = false): Promise<boolean> {
     if (!this.isBrowser()) return false;
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 2500);
     try {
-      const res = await fetch('http://localhost:5001/api/trees?all=true', {
+      const isPublicOnly = !forceFull && this.activeUser?.role === 'CITIZEN';
+      const url = isPublicOnly
+        ? 'http://localhost:5001/api/trees?limit=100'
+        : 'http://localhost:5001/api/trees?all=true';
+      const res = await fetch(url, {
         headers: { Accept: 'application/json' },
+        signal: controller.signal,
       });
       if (!res.ok) return false;
       const json = await res.json();
@@ -1234,6 +1529,8 @@ class StorageService {
     } catch {
       // Backend server không bật hoặc đang ngoại tuyến -> tự động fallback 100% sang IndexedDB an toàn
       return false;
+    } finally {
+      window.clearTimeout(timeoutId);
     }
   }
 
@@ -1268,7 +1565,13 @@ class StorageService {
 
       const idbWorkOrders = await idbGet<WorkOrder[]>('WORK_ORDERS');
       if (idbWorkOrders && Array.isArray(idbWorkOrders) && idbWorkOrders.length > 0) {
-        this.workOrders = idbWorkOrders.filter((w: any) => !w.id?.startsWith('wo-ct-2026-'));
+        const cleaned = idbWorkOrders.filter((w: any) => !w.id?.startsWith('wo-ct-2026-'));
+        if (cleaned.length > 0) {
+          this.workOrders = cleaned;
+        }
+      }
+      if (this.workOrders.length === 0) {
+        this.workOrders = [...INITIAL_WORK_ORDERS];
       }
 
       const idbWorkOrderItems = await idbGet<WorkOrderItem[]>('WORK_ORDER_ITEMS');
@@ -1305,7 +1608,7 @@ class StorageService {
     this.routes = [...INITIAL_ROUTES];
     this.teams = [...INITIAL_TEAMS];
     this.equipment = [...INITIAL_EQUIPMENT];
-    this.workOrders = [];
+    this.workOrders = [...INITIAL_WORK_ORDERS];
     this.workOrderItems = [];
     this.workOrderHistory = [];
     this.maintenanceRules = [...INITIAL_MAINTENANCE_RULES];
@@ -1313,39 +1616,63 @@ class StorageService {
 
     // Anchor baseline demo records so they are immediately valid in blockchain
     blockchainService.clearLedger();
+    this.seedBlockchainDemoAnchors();
 
-    // Auto-anchor initial trees and care records
+    this.saveAll();
+  }
+
+  private seedBlockchainDemoAnchors() {
+    const unanchoredDemoIds = new Set(['tree-new-01', 'tree-new-02']);
+
     for (const tree of this.trees) {
+      if (unanchoredDemoIds.has(tree.id)) continue;
+      if (blockchainService.getAnchor('TREE_PROFILE', tree.id)) continue;
       const { hash, canonicalJson } = computeRecordHash('TREE_PROFILE', tree);
+      tree.payloadVersion = 1;
+      tree.payloadHash = hash;
       blockchainService.anchorRecord({
         recordType: 'TREE_PROFILE',
         recordId: tree.id,
         hash,
         canonicalJson,
       }).then((receipt) => {
-        tree.payloadVersion = 1;
-        tree.payloadHash = hash;
         tree.anchorStatus = receipt.status;
         tree.txHash = receipt.txHash;
       });
     }
 
     for (const care of this.careRecords) {
+      if (blockchainService.getAnchor('CARE_RECORD', care.id)) continue;
       const { hash, canonicalJson } = computeRecordHash('CARE_RECORD', care);
+      care.payloadVersion = 1;
+      care.payloadHash = hash;
       blockchainService.anchorRecord({
         recordType: 'CARE_RECORD',
         recordId: care.id,
         hash,
         canonicalJson,
       }).then((receipt) => {
-        care.payloadVersion = 1;
-        care.payloadHash = hash;
         care.anchorStatus = receipt.status;
         care.txHash = receipt.txHash;
       });
     }
 
-    this.saveAll();
+    for (const inc of this.incidents) {
+      if (inc.status !== 'RESOLVED') continue;
+      if (blockchainService.getAnchor('INCIDENT_REPORT', inc.id)) continue;
+      const { hash, canonicalJson } = computeRecordHash('INCIDENT_REPORT', inc);
+      inc.payloadVersion = 1;
+      inc.payloadHash = hash;
+      blockchainService.anchorRecord({
+        recordType: 'INCIDENT_REPORT',
+        recordId: inc.id,
+        hash,
+        canonicalJson,
+      }).then((receipt) => {
+        inc.anchorStatus = receipt.status;
+        inc.txHash = receipt.txHash;
+      });
+    }
   }
 
   private saveAll() {

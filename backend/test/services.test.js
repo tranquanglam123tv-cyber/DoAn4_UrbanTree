@@ -61,4 +61,22 @@ describe('🔒 Cryptographic Hash Service Tests (LAM-03)', function () {
         const hash = hashService.hashIncidentReport(incident);
         expect(hash).to.have.lengthOf(64);
     });
+
+    it('Loại bỏ PII (caretaker_name) khỏi mã băm CARE_LOG theo Canonical JSON v1', function () {
+        const c1 = { id: 'C-1', tree_id: 1, staff_id: 'U-1', caretaker_name: 'Nguyễn Văn A', action_type: 'PRUNING', action_date: '2026-11-05T04:30:00.000Z' };
+        const c2 = { id: 'C-1', tree_id: 1, staff_id: 'U-1', caretaker_name: 'Trần Thị B', action_type: 'PRUNING', action_date: '2026-11-05T11:30:00+07:00' };
+        expect(hashService.hashCareLog(c1)).to.equal(hashService.hashCareLog(c2));
+    });
+
+    it('Tương thích ngược: Vẫn xác minh được mã băm lịch sử Legacy v0 mà không ghi đè hash cũ', function () {
+        const legacyHash = hashService.hashTreeProfileLegacyV0(sampleTree1);
+        const verifyRes = hashService.verifyRecordHashWithFallback('TREE_PROFILE', sampleTree1, legacyHash);
+        expect(verifyRes.matched).to.be.true;
+        expect(verifyRes.hashVersion).to.equal('v0-legacy');
+
+        const v1Hash = hashService.hashTreeProfile(sampleTree1);
+        const verifyV1 = hashService.verifyRecordHashWithFallback('TREE_PROFILE', sampleTree1, v1Hash);
+        expect(verifyV1.matched).to.be.true;
+        expect(verifyV1.hashVersion).to.equal('v1');
+    });
 });

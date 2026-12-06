@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import {
   buildTreePayload,
   buildCareRecordPayload,
@@ -7,6 +8,9 @@ import {
   computeRecordHash,
   sha256Hex,
 } from './hashService';
+
+const require = createRequire(import.meta.url);
+const backendHashService = require('../../backend/src/services/hashService.js');
 
 test('sha256Hex matches known test vectors', () => {
   // Empty string SHA-256
@@ -97,4 +101,176 @@ test('Vietnamese Unicode NFC and whitespace trimming work consistently', () => {
 
   // Both should normalize to trimmed string and 6-decimal coordinates
   assert.equal(resA.hash, resB.hash);
+});
+
+test('NFD decomposed Vietnamese Unicode matches NFC composed Unicode', () => {
+  const nfcTree = {
+    id: 'tree-003',
+    publicCode: 'TREE-003',
+    displayName: 'Cây Bàng Đài Loan',
+    address: 'Đường Hòa Bình, Ninh Kiều, Cần Thơ',
+    latitude: 10.0321,
+    longitude: 105.7875,
+    plantedAt: '2022-05-10',
+    updatedAt: '2026-11-05T04:30:00.000Z',
+  };
+  const nfdTree = {
+    ...nfcTree,
+    displayName: nfcTree.displayName.normalize('NFD'),
+    address: nfcTree.address.normalize('NFD'),
+  };
+
+  const resNfc = computeRecordHash('TREE_PROFILE', nfcTree);
+  const resNfd = computeRecordHash('TREE_PROFILE', nfdTree);
+  assert.equal(resNfc.canonicalJson, resNfd.canonicalJson);
+  assert.equal(resNfc.hash, resNfd.hash);
+});
+
+test('Timezones normalize to the same UTC ISO-8601 hash', () => {
+  const careUtc = {
+    id: 'care-tz-1',
+    treeId: 'tree-003',
+    actionType: 'WATERING' as const,
+    notes: 'Tưới nước định kỳ',
+    performedAt: '2026-11-05T04:30:00.000Z',
+    staffUserId: 'staff-02',
+  };
+  const careVn = {
+    ...careUtc,
+    performedAt: '2026-11-05T11:30:00+07:00',
+  };
+  assert.equal(
+    computeRecordHash('CARE_RECORD', careUtc).hash,
+    computeRecordHash('CARE_RECORD', careVn).hash
+  );
+});
+
+test('null, undefined, and missing fields produce deterministic identical hashes', () => {
+  const minimal1 = { id: 't1', publicCode: 'TREE-100', displayName: 'Sao đen' };
+  const minimal2 = {
+    id: 't1',
+    publicCode: 'TREE-100',
+    displayName: 'Sao đen',
+    treeTypeId: undefined,
+    address: undefined,
+    latitude: null as any,
+    longitude: undefined,
+    updatedAt: '',
+  };
+  assert.equal(
+    computeRecordHash('TREE_PROFILE', minimal1).hash,
+    computeRecordHash('TREE_PROFILE', minimal2).hash
+  );
+});
+
+test('canonicalize is independent of object property insertion order', () => {
+  const objA = { b: 2, nested: { z: 'Z', a: 'A' }, a: 1 };
+  const objB = { a: 1, nested: { a: 'A', z: 'Z' }, b: 2 };
+  assert.equal(canonicalize(objA), canonicalize(objB));
+});
+
+test('PII fields are excluded from canonical payloads', () => {
+  const careBase = {
+    id: 'care-pii-1',
+    treeId: 'tree-001',
+    actionType: 'PRUNING' as const,
+    notes: 'Cắt tỉa',
+    performedAt: '2026-11-05T04:30:00.000Z',
+    staffUserId: 'staff-01',
+  };
+  const careWithPii = {
+    ...careBase,
+    caretaker_name: 'Nguyễn Văn A',
+    staffName: 'Nguyễn Văn A',
+  };
+  assert.equal(
+    computeRecordHash('CARE_RECORD', careBase).hash,
+    computeRecordHash('CARE_RECORD', careWithPii).hash
+  );
+
+  const incBase = {
+    id: 'inc-1',
+    publicCode: 'INC-01',
+    treeId: 'tree-001',
+    severity: 'HIGH' as const,
+    description: 'Cành gãy',
+    latitude: 10.0321,
+    longitude: 105.7875,
+    reportedAt: '2026-11-05T04:30:00.000Z',
+  };
+  const incWithPii = {
+    ...incBase,
+    reporter_name: 'Trần Thị B',
+    reporter_phone: '0909123456',
+    reporter_email: 'b@example.com',
+  };
+  assert.equal(
+    computeRecordHash('INCIDENT_REPORT', incBase).hash,
+    computeRecordHash('INCIDENT_REPORT', incWithPii).hash
+  );
+});
+
+test('Cross-verification: Frontend and Backend produce 100% identical Canonical JSON and SHA-256 (Zero Mismatch)', () => {
+  const feTree = {
+    id: '15',
+    publicCode: 'TREE-015',
+    treeTypeId: 'type-sao-den',
+    displayName: 'Cây Sao Đen'.normalize('NFD'),
+    address: 'Đại lộ Hòa Bình, Cần Thơ',
+    latitude: 10.03345678,
+    longitude: 105.78765432,
+    plantedAt: '2020-06-01',
+    healthStatus: 'GOOD' as const,
+    updatedAt: '2026-11-05T11:30:00+07:00',
+  };
+  const beTreeSame = {
+    id: '15',
+    tree_code: 'TREE-015',
+    tree_type_id: 'type-sao-den',
+    species: 'Cây Sao Đen',
+    location_name: 'Đại lộ Hòa Bình, Cần Thơ',
+    latitude: 10.033457,
+    longitude: 105.787654,
+    planted_date: '2020-06-01',
+    health_status: 'GOOD',
+    updated_at: '2026-11-05T04:30:00.000Z',
+  };
+
+  const feRes = computeRecordHash('TREE_PROFILE', feTree);
+  const beRes = backendHashService.computeRecordHash('TREE_PROFILE', beTreeSame);
+  assert.equal(feRes.canonicalJson, beRes.canonicalJson);
+  assert.equal(feRes.hash, beRes.hash);
+  assert.equal(backendHashService.hashTreeProfile(beTreeSame), feRes.hash);
+
+  const care = {
+    id: 'CARE-101',
+    treeId: '15',
+    actionType: 'PRUNING' as const,
+    notes: 'Cắt tỉa định kỳ',
+    performedAt: '2026-11-05T04:30:00.000Z',
+    staffUserId: 'staff-03',
+    caretaker_name: 'Lê Văn C',
+  };
+  const feCare = computeRecordHash('CARE_RECORD', care);
+  const beCare = backendHashService.computeRecordHash('CARE_RECORD', care);
+  assert.equal(feCare.canonicalJson, beCare.canonicalJson);
+  assert.equal(feCare.hash, beCare.hash);
+  assert.equal(backendHashService.hashCareLog(care), feCare.hash);
+
+  const inc = {
+    id: 'INC-88',
+    publicCode: 'INC-88',
+    treeId: '15',
+    severity: 'HIGH' as const,
+    description: 'Nghiêng 15 độ',
+    latitude: 10.0334567,
+    longitude: 105.7876541,
+    reportedAt: '2026-11-05T04:30:00.000Z',
+    reporter_phone: '0912345678',
+  };
+  const feInc = computeRecordHash('INCIDENT_REPORT', inc);
+  const beInc = backendHashService.computeRecordHash('INCIDENT_REPORT', inc);
+  assert.equal(feInc.canonicalJson, beInc.canonicalJson);
+  assert.equal(feInc.hash, beInc.hash);
+  assert.equal(backendHashService.hashIncidentReport(inc), feInc.hash);
 });

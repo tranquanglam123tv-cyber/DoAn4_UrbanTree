@@ -1,6 +1,8 @@
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
+const zlib = require('zlib');
 const path = require('path');
 require('dotenv').config();
 
@@ -49,6 +51,46 @@ app.use(cors({
 app.options('*', cors());
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
+
+// 🗜️ Nén Gzip tự động cho các phản hồi JSON/Text > 1KB (giảm ~70-80% băng thông API)
+app.use((req, res, next) => {
+  const acceptEncoding = req.headers['accept-encoding'] || '';
+  if (!acceptEncoding.includes('gzip') || req.path === '/api/events') {
+    return next();
+  }
+  const origJson = res.json.bind(res);
+  res.json = (body) => {
+    const str = JSON.stringify(body);
+    if (str.length < 1024) return origJson(body);
+    zlib.gzip(Buffer.from(str, 'utf8'), (err, compressed) => {
+      if (err) return origJson(body);
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Vary', 'Accept-Encoding');
+      return res.send(compressed);
+    });
+    return res;
+  };
+  next();
+});
+
+// 🚦 Rate Limiting bảo vệ API khỏi quá tải đồng thời & spam request
+const apiLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Quá nhiều yêu cầu từ IP này, vui lòng thử lại sau ít phút.' },
+});
+const aiLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Giới hạn tần suất gọi AI (30 lượt/phút), vui lòng đợi giây lát.' },
+});
+app.use('/api', apiLimiter);
+app.use(['/api/ai', '/api/v1/ai'], aiLimiter);
 
 // Phục vụ file tĩnh và trang Verifier (A18/A19)
 app.use(express.static(path.join(__dirname, 'public')));

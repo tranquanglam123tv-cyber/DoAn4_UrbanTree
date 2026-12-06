@@ -92,3 +92,32 @@ test('blockchainService: handles node offline gracefully', async () => {
   // restore online
   blockchainService.setNodeOnline(true);
 });
+
+test('blockchainService: sends Authorization Bearer JWT and rejects 401/403 without faking CONFIRMED', async () => {
+  const originalFetch = globalThis.fetch;
+  let capturedAuthHeader: string | undefined;
+
+  blockchainService.setAuthTokenProvider(() => 'test-jwt-token-123');
+  globalThis.fetch = (async (_url: any, init: any) => {
+    capturedAuthHeader = init?.headers?.Authorization;
+    return {
+      ok: false,
+      status: 401,
+      json: async () => ({ success: false, message: 'Unauthorized' }),
+    } as Response;
+  }) as typeof fetch;
+
+  try {
+    const res = await blockchainService.anchorRecord({
+      recordType: 'TREE_PROFILE',
+      recordId: 'tree-auth-test',
+      hash: 'a'.repeat(64),
+    });
+    assert.equal(capturedAuthHeader, 'Bearer test-jwt-token-123');
+    assert.equal(res.status, 'FAILED');
+    assert.ok(res.error?.includes('401'));
+  } finally {
+    globalThis.fetch = originalFetch;
+    blockchainService.setAuthTokenProvider(null);
+  }
+});

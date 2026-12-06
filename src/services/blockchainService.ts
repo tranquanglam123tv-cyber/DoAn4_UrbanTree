@@ -35,6 +35,36 @@ class BlockchainService {
   private anchors: Map<string, OnChainRecord> = new Map();
   private currentBlockNumber: number = 104280;
   private isNodeOnline: boolean = true;
+  private authTokenProvider: (() => Promise<string | null> | string | null) | null = null;
+
+  public setAuthTokenProvider(provider: (() => Promise<string | null> | string | null) | null): void {
+    this.authTokenProvider = provider;
+  }
+
+  private async resolveAuthToken(): Promise<string | null> {
+    if (this.authTokenProvider) {
+      try {
+        return await this.authTokenProvider();
+      } catch {
+        return null;
+      }
+    }
+    try {
+      if (typeof window === 'undefined' || !window.localStorage) return null;
+      const activeRaw = window.localStorage.getItem('urbantree_active_user');
+      const activeUser = activeRaw ? JSON.parse(activeRaw) : null;
+      const username = activeUser?.username || 'admin';
+      const cached = window.localStorage.getItem(`urbantree_jwt_${username}`);
+      if (!cached) return null;
+      const parsed = JSON.parse(cached);
+      if (parsed?.token && (!parsed.expiresAt || parsed.expiresAt > Date.now() + 5000)) {
+        return parsed.token;
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
   private isSyncing: boolean = false;
 
   constructor() {
@@ -129,16 +159,29 @@ class BlockchainService {
     const { recordType, recordId, payloadVersion = 1, hash, canonicalJson = '' } = params;
 
     try {
+      const token = await this.resolveAuthToken();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+
       const res = await fetch(`${BACKEND_BASE}/anchors/batch`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           items: [{ recordType, recordId, payloadVersion, hash, canonicalJson }],
         }),
       });
 
+      if (res.status === 401 || res.status === 403) {
+        return {
+          status: 'FAILED',
+          error: `Từ chối xác thực/phân quyền từ Backend (HTTP ${res.status}). Vui lòng đăng nhập tài khoản ADMIN hoặc STAFF.`,
+        };
+      }
+
       const json = await res.json();
-      if (json.success && json.receipts && json.receipts[0]) {
+      if (res.ok && json.success && json.receipts && json.receipts[0]) {
         const rc = json.receipts[0];
         const onChainRecord: OnChainRecord = {
           recordType,
@@ -221,14 +264,24 @@ class BlockchainService {
     for (let i = 0; i < items.length; i += CHUNK_SIZE) {
       const chunk = items.slice(i, i + CHUNK_SIZE);
       try {
+        const token = await this.resolveAuthToken();
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (token) {
+          headers['Authorization'] = `Bearer ${token}`;
+        }
+
         const res = await fetch(`${BACKEND_BASE}/anchors/batch`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify({ items: chunk }),
         });
 
+        if (res.status === 401 || res.status === 403) {
+          throw new Error(`HTTP ${res.status}: Yêu cầu đăng nhập quyền ADMIN hoặc STAFF để neo Blockchain.`);
+        }
+
         const json = await res.json();
-        if (json.success && json.receipts) {
+        if (res.ok && json.success && json.receipts) {
           if (i === 0) startBlock = json.startBlock;
           endBlock = json.endBlock;
           this.currentBlockNumber = json.endBlock;
@@ -252,6 +305,9 @@ class BlockchainService {
           continue;
         }
       } catch (e) {
+        if (e instanceof Error && e.message.startsWith('HTTP 40')) {
+          throw e;
+        }
         console.warn('Batch anchor API network failure, fallback:', e);
       }
 

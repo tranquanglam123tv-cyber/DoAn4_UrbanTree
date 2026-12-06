@@ -623,10 +623,34 @@ export const MapView: React.FC<MapViewProps> = ({
         zoomControl: true,
       });
 
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap contributors | UrbanTree Eco-GIS 4.0',
+      const tileProviders = [
+        {
+          url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+          attribution: '&copy; OpenStreetMap contributors | UrbanTree Eco-GIS 4.0',
+        },
+        {
+          url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+          attribution: '&copy; Esri | UrbanTree Eco-GIS 4.0',
+        },
+        {
+          url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+          attribution: '&copy; Esri Topo | UrbanTree Eco-GIS 4.0',
+        },
+      ];
+      let providerIndex = 0;
+      let errorCount = 0;
+      const baseTileLayer = L.tileLayer(tileProviders[0].url, {
+        attribution: tileProviders[0].attribution,
         maxZoom: 19,
       }).addTo(map);
+      baseTileLayer.on('tileerror', () => {
+        errorCount += 1;
+        if (errorCount >= 3 && providerIndex < tileProviders.length - 1) {
+          providerIndex += 1;
+          errorCount = 0;
+          baseTileLayer.setUrl(tileProviders[providerIndex].url);
+        }
+      });
 
       const markersGroup = L.layerGroup().addTo(map);
       const rpzGroup = L.layerGroup().addTo(map);

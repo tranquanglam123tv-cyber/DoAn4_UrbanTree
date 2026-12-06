@@ -8,8 +8,6 @@ import Lenis from 'lenis';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { Header } from './components/Header';
-import { HomeLandingView } from './components/HomeLandingView';
-import { LoginModal } from './components/LoginModal';
 import { PwaInstallBanner } from './components/PwaInstallBanner';
 import { SporeBackground } from './components/common/SporeBackground';
 import { AmbientSunLeavesBackground } from './components/common/AmbientSunLeavesBackground';
@@ -19,17 +17,79 @@ import { useOfflineSync } from './hooks/useOfflineSync';
 import { storage } from './db/storage';
 import { Tree, User } from './types';
 
-// ⚡ G1.1 Code-Splitting: Lazy-load các phân hệ nặng theo nhu cầu điều hướng
-const DashboardView = lazy(() => import('./components/DashboardView').then((m) => ({ default: m.DashboardView })));
-const TreeListView = lazy(() => import('./components/TreeListView').then((m) => ({ default: m.TreeListView })));
-const MapView = lazy(() => import('./components/MapView').then((m) => ({ default: m.MapView })));
-const CareRecordsView = lazy(() => import('./components/CareRecordsView').then((m) => ({ default: m.CareRecordsView })));
-const IncidentsView = lazy(() => import('./components/IncidentsView').then((m) => ({ default: m.IncidentsView })));
-const BlockchainVerifyView = lazy(() => import('./components/BlockchainVerifyView').then((m) => ({ default: m.BlockchainVerifyView })));
-const CitizenPortalView = lazy(() => import('./components/CitizenPortalView').then((m) => ({ default: m.CitizenPortalView })));
-const StaffWorkstationView = lazy(() => import('./components/StaffWorkstationView').then((m) => ({ default: m.StaffWorkstationView })));
-const WorkOrderCenterView = lazy(() => import('./components/WorkOrderCenterView').then((m) => ({ default: m.WorkOrderCenterView })));
-const NotificationsView = lazy(() => import('./components/NotificationsView').then((m) => ({ default: m.NotificationsView })));
+// ⚡ G1.1 Code-Splitting + Retry: Tự động thử lại khi chunk Vite/HMR bị lỗi tải tạm thời
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  factory: () => Promise<{ default: T }>
+) {
+  return lazy(async () => {
+    try {
+      return await factory();
+    } catch (err) {
+      await new Promise((r) => setTimeout(r, 250));
+      return await factory();
+    }
+  });
+}
+
+class ViewErrorBoundary extends React.Component<
+  { resetKey: string; children: React.ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { resetKey: string; children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error?.message || 'Lỗi tải phân hệ' };
+  }
+  componentDidUpdate(prevProps: { resetKey: string }) {
+    if (prevProps.resetKey !== this.props.resetKey && this.state.hasError) {
+      this.setState({ hasError: false, message: '' });
+    }
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="bento-card p-8 my-8 max-w-lg mx-auto text-center space-y-4">
+          <p className="text-base font-bold text-slate-800 dark:text-white">
+            Không thể tải phân hệ hiện tại
+          </p>
+          <p className="text-xs text-slate-500 dark:text-slate-300 font-mono break-all">
+            {this.state.message}
+          </p>
+          <div className="flex items-center justify-center gap-3">
+            <button
+              onClick={() => this.setState({ hasError: false, message: '' })}
+              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors"
+            >
+              Thử lại
+            </button>
+            <button
+              onClick={() => window.location.reload()}
+              className="px-4 py-2 rounded-xl bg-slate-200 dark:bg-white/10 text-slate-800 dark:text-white text-xs font-semibold transition-colors"
+            >
+              Tải lại trang (F5)
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const DashboardView = lazyWithRetry(() => import('./components/DashboardView').then((m) => ({ default: m.DashboardView })));
+const HomeLandingView = lazyWithRetry(() => import('./components/HomeLandingView').then((m) => ({ default: m.HomeLandingView })));
+const LoginModal = lazyWithRetry(() => import('./components/LoginModal').then((m) => ({ default: m.LoginModal })));
+const TreeListView = lazyWithRetry(() => import('./components/TreeListView').then((m) => ({ default: m.TreeListView })));
+const MapView = lazyWithRetry(() => import('./components/MapView').then((m) => ({ default: m.MapView })));
+const CareRecordsView = lazyWithRetry(() => import('./components/CareRecordsView').then((m) => ({ default: m.CareRecordsView })));
+const IncidentsView = lazyWithRetry(() => import('./components/IncidentsView').then((m) => ({ default: m.IncidentsView })));
+const BlockchainVerifyView = lazyWithRetry(() => import('./components/BlockchainVerifyView').then((m) => ({ default: m.BlockchainVerifyView })));
+const CitizenPortalView = lazyWithRetry(() => import('./components/CitizenPortalView').then((m) => ({ default: m.CitizenPortalView })));
+const StaffWorkstationView = lazyWithRetry(() => import('./components/StaffWorkstationView').then((m) => ({ default: m.StaffWorkstationView })));
+const WorkOrderCenterView = lazyWithRetry(() => import('./components/WorkOrderCenterView').then((m) => ({ default: m.WorkOrderCenterView })));
+const NotificationsView = lazyWithRetry(() => import('./components/NotificationsView').then((m) => ({ default: m.NotificationsView })));
 
 // Lazy-load Modals (chỉ tải khi người dùng mở)
 const TreeQrModal = lazy(() => import('./components/TreeQrModal').then((m) => ({ default: m.TreeQrModal })));
@@ -89,6 +149,7 @@ export default function App() {
   const [addTreeCoords, setAddTreeCoords] = useState<{ latitude: number; longitude: number; address?: string } | null>(null);
   const [treeVersion, setTreeVersion] = useState<number>(0);
   const [isAddTreeOpen, setIsAddTreeOpen] = useState(false);
+  const [addTreeInitialTab, setAddTreeInitialTab] = useState<'single' | 'bulk'>('single');
   const [isCareModalOpen, setIsCareModalOpen] = useState(false);
   const [careModalTreeId, setCareModalTreeId] = useState<string | undefined>(undefined);
   const [isQrScannerOpen, setIsQrScannerOpen] = useState(false);
@@ -379,7 +440,8 @@ export default function App() {
       />
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-24 lg:pb-8 overflow-x-hidden relative z-10">
+      <main className="flex-1 max-w-[1140px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-24 lg:pb-8 overflow-x-hidden relative z-10">
+        <ViewErrorBoundary resetKey={activeTab}>
         <Suspense fallback={<RouteLoadingFallback />}>
           {/* Trang Chủ (Landing Page công cộng ai cũng xem được) */}
         {activeTab === 'home' && (
@@ -471,7 +533,14 @@ export default function App() {
             initialHealthFilter={treeHealthFilter}
             onSelectTree={(tree) => setSelectedTreeForDetail(tree)}
             onOpenQrModal={(tree) => setSelectedTreeForQr(tree)}
-            onOpenAddTree={() => setIsAddTreeOpen(true)}
+            onOpenAddTree={() => {
+              setAddTreeInitialTab('single');
+              setIsAddTreeOpen(true);
+            }}
+            onOpenImportTrees={() => {
+              setAddTreeInitialTab('bulk');
+              setIsAddTreeOpen(true);
+            }}
             onOpenEditTree={(tree) => setSelectedTreeForEdit(tree)}
             onOpenCareModal={handleOpenCareModal}
             onOpenPublicView={(tree) => setPublicTreeModalTree(tree)}
@@ -606,11 +675,12 @@ export default function App() {
           />
         )}
         </Suspense>
+        </ViewErrorBoundary>
       </main>
 
       {/* Footnote */}
       <footer className="border-t border-[#E0EBDD] dark:border-slate-800 bg-white dark:bg-[#08120d] py-4 mt-auto transition-colors duration-300">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+        <div className="max-w-[1140px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
           <div>
             UrbanTree © 2026 · Hệ thống Quản lý Cây xanh Đô thị tích hợp QR Code & Blockchain
           </div>
@@ -666,8 +736,10 @@ export default function App() {
         <TreeFormModal
           tree={selectedTreeForEdit}
           initialCoords={addTreeCoords}
+          initialTab={selectedTreeForEdit ? 'single' : addTreeInitialTab}
           onClose={() => {
             setIsAddTreeOpen(false);
+            setAddTreeInitialTab('single');
             setSelectedTreeForEdit(null);
             setAddTreeCoords(null);
           }}
@@ -721,11 +793,13 @@ export default function App() {
       )}
 
       {/* Modal Đăng nhập Cán bộ Quản trị / Kỹ thuật viên */}
-      <LoginModal
-        isOpen={isLoginModalOpen}
-        onClose={() => setIsLoginModalOpen(false)}
-        onLoginSuccess={handleLoginSuccess}
-      />
+      {isLoginModalOpen && (
+        <LoginModal
+          isOpen={isLoginModalOpen}
+          onClose={() => setIsLoginModalOpen(false)}
+          onLoginSuccess={handleLoginSuccess}
+        />
+      )}
 
       {/* 👥 Modal Quản trị Nhân sự & Đội ngũ KTV (Staff Management) */}
       {isStaffManagementOpen && (

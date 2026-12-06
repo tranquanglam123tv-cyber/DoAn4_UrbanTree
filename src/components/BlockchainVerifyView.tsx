@@ -455,27 +455,39 @@ export const BlockchainVerifyView: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Top Banner / EVM Node Telemetry */}
-      <div className="rounded-2xl p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-br from-emerald-50 via-teal-50/40 to-slate-50 border border-emerald-200/80 text-slate-800 dark:bg-gradient-to-r dark:from-[#05130b] dark:via-[#091f13] dark:to-[#06140c] dark:border-emerald-500/30 dark:text-white transition-colors">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-[#00FF9D]" />
-            <span className="text-xs font-mono font-bold text-emerald-800 dark:text-[#00FF9D] uppercase tracking-wider">
-              Smart Contract: UrbanTreeRegistry.sol
+      {/* Top Bento 2-Column: Smart Contract Overview (7 cols) + EVM Node Telemetry Card (5 cols) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <div className="lg:col-span-7 rounded-3xl p-6 shadow-xs flex flex-col justify-between gap-4 bg-gradient-to-br from-emerald-50 via-teal-50/40 to-slate-50 border border-emerald-200/80 text-slate-800 dark:bg-gradient-to-r dark:from-[#05130b] dark:via-[#091f13] dark:to-[#06140c] dark:border-emerald-500/30 dark:text-white transition-colors">
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-[#00FF9D]" />
+              <span className="text-xs font-mono font-bold text-emerald-800 dark:text-[#00FF9D] uppercase tracking-wider">
+                Smart Contract: UrbanTreeRegistry.sol
+              </span>
+            </div>
+            <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
+              Sổ Cái Hoạt Động &amp; Xác Minh Tính Toàn Vẹn Blockchain
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-emerald-100/75 max-w-xl leading-relaxed">
+              Đối chiếu chuỗi băm Canonical SHA-256 với chữ ký điện tử trên mạng EVM để xác thực tính bất biến của dữ liệu cây xanh và sự cố.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-mono">
+            <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 border border-emerald-500/20">
+              SHA-256 Canonical v1
+            </span>
+            <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 border border-emerald-500/20">
+              UTF-8 NFC · EVM Proof
             </span>
           </div>
-          <h1 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">Sổ Cái Hoạt Động &amp; Xác Minh Tính Toàn Vẹn Blockchain</h1>
-          <p className="text-xs text-slate-600 dark:text-emerald-100/70 max-w-xl">
-            Đối chiếu chuỗi băm Canonical SHA-256 với chữ ký điện tử trên mạng EVM để xác thực tính bất biến.
-          </p>
         </div>
 
         {/* Node Status Card & Offline Toggle */}
-        <div className="bg-white/80 dark:bg-[#040e08]/90 backdrop-blur-xs p-3.5 rounded-xl border border-emerald-200/80 dark:border-emerald-500/30 text-xs space-y-2 shrink-0 shadow-2xs">
+        <div className="lg:col-span-5 bg-white/85 dark:bg-[#040e08]/90 backdrop-blur-xl p-5 rounded-3xl border border-emerald-200/80 dark:border-emerald-500/30 text-xs flex flex-col justify-between gap-3 shadow-2xs">
           <div className="flex items-center justify-between gap-3">
-            <span className="text-slate-600 dark:text-slate-300 font-medium">Trạng thái Node EVM:</span>
+            <span className="text-slate-600 dark:text-slate-300 font-semibold">Trạng thái Node EVM:</span>
             <span
-              className={`font-mono font-bold px-2 py-0.5 rounded text-[10px] ${
+              className={`font-mono font-bold px-2.5 py-1 rounded-lg text-[11px] ${
                 nodeOnline
                   ? 'bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-500/20 dark:text-[#00FF9D] dark:border-emerald-500/40'
                   : 'bg-red-100 text-red-800 border border-red-300 dark:bg-rose-950/80 dark:text-rose-300 dark:border-rose-500/40'
@@ -485,15 +497,15 @@ export const BlockchainVerifyView: React.FC = () => {
             </span>
           </div>
 
-          <div className="font-mono text-[11px] text-slate-700 dark:text-slate-200 space-y-0.5">
+          <div className="font-mono text-[11px] text-slate-700 dark:text-slate-200 space-y-1 bg-slate-50/80 dark:bg-white/5 p-3 rounded-xl border border-slate-200/70 dark:border-white/10">
             <div>Chain ID: <strong>{nodeStatus.chainId} (Local Hardhat)</strong></div>
-            <div className="truncate max-w-[220px]">Contract: {nodeStatus.contractAddress}</div>
+            <div className="truncate">Contract: {nodeStatus.contractAddress}</div>
             <div>Block mới nhất: <strong>#{nodeStatus.blockNumber}</strong></div>
           </div>
 
           <button
             onClick={handleToggleNode}
-            className="w-full py-1 bg-emerald-100 hover:bg-emerald-200 text-emerald-900 border border-emerald-300 dark:bg-emerald-950/70 dark:hover:bg-emerald-900/70 dark:border-emerald-500/30 dark:text-[#00FF9D] font-semibold rounded text-[11px] transition-colors cursor-pointer"
+            className="w-full py-2 bg-emerald-100 hover:bg-emerald-200 text-emerald-900 border border-emerald-300 dark:bg-emerald-950/70 dark:hover:bg-emerald-900/70 dark:border-emerald-500/30 dark:text-[#00FF9D] font-semibold rounded-xl text-xs transition-colors cursor-pointer"
           >
             {nodeOnline ? 'Ngắt kết nối Node' : 'Kết nối lại Node'}
           </button>

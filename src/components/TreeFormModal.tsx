@@ -40,16 +40,17 @@ import { DigitalAlloyTag } from './DigitalAlloyTag';
 interface TreeFormModalProps {
   tree: Tree | null; // null if adding new
   initialCoords?: { latitude: number; longitude: number; address?: string } | null;
+  initialTab?: 'single' | 'bulk';
   onClose: () => void;
   onSaved: () => void;
 }
 
-export const TreeFormModal: React.FC<TreeFormModalProps> = ({ tree, initialCoords, onClose, onSaved }) => {
+export const TreeFormModal: React.FC<TreeFormModalProps> = ({ tree, initialCoords, initialTab = 'single', onClose, onSaved }) => {
   const treeTypes = storage.getTreeTypes();
   const allExistingTrees = storage.getTrees();
 
   // Mode: Single field calibration VS Bulk corridor import
-  const [activeTab, setActiveTab] = useState<'single' | 'bulk'>('single');
+  const [activeTab, setActiveTab] = useState<'single' | 'bulk'>(tree ? 'single' : initialTab);
 
   // Corridor Selection & Auto Coding
   const [selectedCorridorId, setSelectedCorridorId] = useState<string>('corridor-hoa-binh');

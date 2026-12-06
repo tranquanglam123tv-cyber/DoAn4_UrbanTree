@@ -182,21 +182,21 @@ export const CorridorWorkOrderModal: React.FC<CorridorWorkOrderModalProps> = ({
           </div>
 
           {/* Bảng phân công ca trực & thiết bị cơ giới */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3.5 bg-slate-50 rounded-xl border border-slate-300 text-[11px]">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-300 dark:border-slate-700 text-[11px] print:bg-slate-50 print:text-slate-900">
             <div className="space-y-1">
-              <div><strong>Tuyến đường phụ trách:</strong> <span className="text-emerald-800 font-bold uppercase">{corridorName}</span></div>
+              <div><strong>Tuyến đường phụ trách:</strong> <span className="text-emerald-800 dark:text-emerald-400 font-bold uppercase">{corridorName}</span></div>
               <div><strong>Tổ Kỹ thuật phụ trách:</strong> Đội Phản Ứng Nhanh & Xe Thang Lâm Sinh</div>
               <div><strong>Trưởng ca thực địa:</strong> {currentUser.fullName} ({currentUser.staffCode || 'KTV-CT-028'})</div>
               <div><strong>Khung giờ thi công:</strong> 06h00 – 11h30 & 13h30 – 17h00 (Ưu tiên cắt cành lớn giờ thấp điểm)</div>
             </div>
 
             <div className="space-y-1">
-              <div className="flex items-center gap-1.5 text-blue-900 font-semibold">
-                <Truck className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+              <div className="flex items-center gap-1.5 text-blue-900 dark:text-blue-300 font-semibold">
+                <Truck className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400 shrink-0" />
                 <span><strong>Cơ giới huy động:</strong> Xe thang 18m (BKS 65A-098.22), Xe tải cẩu 5T</span>
               </div>
-              <div className="flex items-center gap-1.5 text-emerald-900 font-semibold">
-                <Wrench className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+              <div className="flex items-center gap-1.5 text-emerald-900 dark:text-emerald-300 font-semibold">
+                <Wrench className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
                 <span><strong>Trang bị:</strong> 02 cưa xích Stihl MS-194T trên cao, đai bảo hộ ngực-hông</span>
               </div>
               <div><strong>Vật tư xuất kho:</strong> 05 hộp keo Tree Seal, 20kg vôi sát trùng Bordeaux, cọc chống</div>
@@ -208,57 +208,57 @@ export const CorridorWorkOrderModal: React.FC<CorridorWorkOrderModalProps> = ({
           <div className="space-y-2">
             <div className="flex items-center justify-between text-xs font-bold">
               <span>DANH SÁCH {sortedTrees.length} CÂY TRÊN TUYẾN THEO THỨ TỰ DI CHUYỂN:</span>
-              <span className="text-[11px] text-slate-500 font-normal italic">* KTV kiểm tra đối chiếu mã biển nhôm trước khi cưa tỉa</span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-normal italic">* KTV kiểm tra đối chiếu mã biển nhôm trước khi cưa tỉa</span>
             </div>
 
-            <div className="border border-slate-300 rounded-lg overflow-hidden">
+            <div className="border border-slate-300 dark:border-slate-700 rounded-lg overflow-hidden">
               <table className="w-full text-[10px] text-left border-collapse">
                 <thead>
-                  <tr className="bg-slate-200 text-slate-800 uppercase font-bold border-b border-slate-300">
-                    <th className="p-2 text-center w-8 border-r border-slate-300">STT</th>
-                    <th className="p-2 border-r border-slate-300">Biển Nhôm</th>
-                    <th className="p-2 border-r border-slate-300">Tên Cây / Loài</th>
-                    <th className="p-2 border-r border-slate-300">Mốc Số Nhà Hiện Trường</th>
-                    <th className="p-2 text-center border-r border-slate-300">Kích thước</th>
-                    <th className="p-2 text-center border-r border-slate-300">Nghiêng / Rỗng</th>
-                    <th className="p-2 text-center border-r border-slate-300">ISA TRAQ</th>
-                    <th className="p-2 border-r border-slate-300">Nội Dung Xử Lý Đề Xuất</th>
+                  <tr className="bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-100 uppercase font-bold border-b border-slate-300 dark:border-slate-700 print:bg-slate-200 print:text-slate-900">
+                    <th className="p-2 text-center w-8 border-r border-slate-300 dark:border-slate-700">STT</th>
+                    <th className="p-2 border-r border-slate-300 dark:border-slate-700">Biển Nhôm</th>
+                    <th className="p-2 border-r border-slate-300 dark:border-slate-700">Tên Cây / Loài</th>
+                    <th className="p-2 border-r border-slate-300 dark:border-slate-700">Mốc Số Nhà Hiện Trường</th>
+                    <th className="p-2 text-center border-r border-slate-300 dark:border-slate-700">Kích thước</th>
+                    <th className="p-2 text-center border-r border-slate-300 dark:border-slate-700">Nghiêng / Rỗng</th>
+                    <th className="p-2 text-center border-r border-slate-300 dark:border-slate-700">ISA TRAQ</th>
+                    <th className="p-2 border-r border-slate-300 dark:border-slate-700">Nội Dung Xử Lý Đề Xuất</th>
                     <th className="p-2 text-center w-16">Ký Nhận</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200">
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
                   {sortedTrees.map((tree, idx) => {
                     const traq = calculateISATraqRating(tree);
                     const isExtreme = traq.rating === 'EXTREME';
                     const isHigh = traq.rating === 'HIGH';
 
                     return (
-                      <tr key={tree.id} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'}>
-                        <td className="p-2 text-center font-bold text-slate-500 border-r border-slate-200">
+                      <tr key={tree.id} className={idx % 2 === 0 ? 'bg-white dark:bg-slate-900/70 print:bg-white' : 'bg-slate-50/70 dark:bg-slate-800/50 print:bg-slate-50'}>
+                        <td className="p-2 text-center font-bold text-slate-500 dark:text-slate-400 border-r border-slate-200 dark:border-slate-700">
                           {idx + 1}
                         </td>
-                        <td className="p-2 font-mono font-black text-slate-900 border-r border-slate-200 whitespace-nowrap">
+                        <td className="p-2 font-mono font-black text-slate-900 dark:text-slate-100 border-r border-slate-200 dark:border-slate-700 whitespace-nowrap">
                           [{getTreeStreetCode(tree)}]
                         </td>
-                        <td className="p-2 font-semibold text-slate-800 border-r border-slate-200">
+                        <td className="p-2 font-semibold text-slate-800 dark:text-slate-100 border-r border-slate-200 dark:border-slate-700">
                           {tree.displayName}
                         </td>
-                        <td className="p-2 text-slate-700 border-r border-slate-200">
+                        <td className="p-2 text-slate-700 dark:text-slate-200 border-r border-slate-200 dark:border-slate-700">
                           <strong>{getTreeMilestone(tree)}</strong>
                         </td>
-                        <td className="p-2 text-center font-mono border-r border-slate-200 whitespace-nowrap">
+                        <td className="p-2 text-center font-mono text-slate-800 dark:text-slate-200 border-r border-slate-200 dark:border-slate-700 whitespace-nowrap">
                           {tree.diameterCm || 30}cm · {tree.heightM || 8}m
                         </td>
-                        <td className="p-2 text-center font-mono border-r border-slate-200 whitespace-nowrap">
-                          <span className={tree.tiltAngleDeg && tree.tiltAngleDeg >= 15 ? 'text-rose-600 font-bold' : ''}>
+                        <td className="p-2 text-center font-mono text-slate-800 dark:text-slate-200 border-r border-slate-200 dark:border-slate-700 whitespace-nowrap">
+                          <span className={tree.tiltAngleDeg && tree.tiltAngleDeg >= 15 ? 'text-rose-600 dark:text-rose-400 font-bold' : ''}>
                             {tree.tiltAngleDeg ?? 0}°
                           </span>
                           {' / '}
-                          <span className={tree.hollowRatioPercent && tree.hollowRatioPercent >= 40 ? 'text-rose-600 font-bold' : ''}>
+                          <span className={tree.hollowRatioPercent && tree.hollowRatioPercent >= 40 ? 'text-rose-600 dark:text-rose-400 font-bold' : ''}>
                             {tree.hollowRatioPercent ?? 0}%
                           </span>
                         </td>
-                        <td className="p-2 text-center border-r border-slate-200">
+                        <td className="p-2 text-center border-r border-slate-200 dark:border-slate-700">
                           <span
                             className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase ${
                               isExtreme

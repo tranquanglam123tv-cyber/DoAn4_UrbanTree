@@ -11,106 +11,135 @@ import { CareRecord, Incident, RecordType, Tree } from '../types';
  */
 function normalizeString(val: unknown): string | null {
   if (val === null || val === undefined) return null;
-  const str = String(val).trim().normalize('NFC');
-  return str;
+  return String(val).trim().normalize('NFC');
 }
 
 /**
  * Normalizes coordinate numbers to exactly 6 decimal places.
  */
 function normalizeCoordinate(val: unknown): number {
-  const num = typeof val === 'number' ? val : parseFloat(String(val) || '0');
-  return Number(num.toFixed(6));
+  if (val === null || val === undefined || val === '') return 0;
+  const num = typeof val === 'number' ? val : parseFloat(String(val));
+  if (!Number.isFinite(num)) return 0;
+  const rounded = Number(num.toFixed(6));
+  return Object.is(rounded, -0) ? 0 : rounded;
 }
 
 /**
- * Normalizes ISO-8601 UTC timestamp format.
+ * Normalizes ISO-8601 UTC timestamp format deterministically.
  */
 function normalizeTimestamp(val: unknown): string {
-  if (!val) return new Date().toISOString();
-  try {
-    const d = new Date(String(val));
-    return d.toISOString();
-  } catch {
-    return String(val);
+  if (val === null || val === undefined || String(val).trim() === '') return '';
+  const raw = String(val).trim();
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return raw.normalize('NFC');
+  return d.toISOString();
+}
+
+function canonicalizeJsonValue(value: unknown): unknown {
+  if (value === null) return null;
+  if (typeof value === 'string') return value.normalize('NFC');
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return null;
+    return Object.is(value, -0) ? 0 : value;
   }
+  if (typeof value === 'boolean') return value;
+  if (Array.isArray(value)) {
+    return value.map((item) => (item === undefined ? null : canonicalizeJsonValue(item)));
+  }
+  if (typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    const sorted: Record<string, unknown> = {};
+    for (const key of Object.keys(record).sort()) {
+      const v = record[key];
+      if (v !== undefined) {
+        sorted[key] = canonicalizeJsonValue(v);
+      }
+    }
+    return sorted;
+  }
+  return value;
 }
 
 /**
- * Builds the strictly ordered canonical payload for TREE_PROFILE.
+ * Builds the canonical payload for TREE_PROFILE (Canonical JSON v1).
  */
-export function buildTreePayload(tree: Partial<Tree>): Record<string, unknown> {
+export function buildTreePayload(tree: Partial<Tree> & Record<string, any>): Record<string, unknown> {
   return {
     schemaVersion: 1,
     recordType: 'TREE_PROFILE',
-    recordId: normalizeString(tree.id) || '',
-    publicCode: normalizeString(tree.publicCode) || '',
-    treeTypeId: normalizeString(tree.treeTypeId),
-    displayName: normalizeString(tree.displayName) || '',
-    address: normalizeString(tree.address) || '',
+    recordId: normalizeString(tree.id ?? tree.recordId) || '',
+    publicCode: normalizeString(tree.publicCode ?? tree.tree_code) || '',
+    treeTypeId: normalizeString(tree.treeTypeId ?? tree.tree_type_id),
+    displayName: normalizeString(tree.displayName ?? tree.species ?? tree.name) || '',
+    address: normalizeString(tree.address ?? tree.location_name) || '',
     latitude: normalizeCoordinate(tree.latitude),
     longitude: normalizeCoordinate(tree.longitude),
-    plantedAt: normalizeString(tree.plantedAt) || '',
-    healthStatus: normalizeString(tree.healthStatus) || 'GOOD',
-    updatedAt: normalizeTimestamp(tree.updatedAt || tree.createdAt),
+    plantedAt: normalizeString(tree.plantedAt ?? tree.planted_date) || '',
+    healthStatus: normalizeString(tree.healthStatus ?? tree.health_status) || 'GOOD',
+    updatedAt: normalizeTimestamp(tree.updatedAt ?? tree.updated_at ?? tree.createdAt ?? tree.created_at),
   };
 }
 
 /**
- * Builds the strictly ordered canonical payload for CARE_RECORD.
+ * Builds the canonical payload for CARE_RECORD (Canonical JSON v1, PII-free).
  */
-export function buildCareRecordPayload(care: Partial<CareRecord>): Record<string, unknown> {
+export function buildCareRecordPayload(care: Partial<CareRecord> & Record<string, any>): Record<string, unknown> {
   return {
     schemaVersion: 1,
     recordType: 'CARE_RECORD',
-    recordId: normalizeString(care.id) || '',
-    treeId: normalizeString(care.treeId) || '',
-    actionType: normalizeString(care.actionType) || 'WATERING',
-    notes: normalizeString(care.notes) || '',
-    performedAt: normalizeTimestamp(care.performedAt || care.createdAt),
-    performedByUserId: normalizeString(care.staffUserId) || '',
+    recordId: normalizeString(care.id ?? care.care_code ?? care.recordId) || '',
+    treeId: normalizeString(care.treeId ?? care.tree_id) || '',
+    actionType: normalizeString(care.actionType ?? care.action_type) || 'WATERING',
+    notes: normalizeString(care.notes ?? care.description) || '',
+    performedAt: normalizeTimestamp(care.performedAt ?? care.action_date ?? care.createdAt ?? care.created_at),
+    performedByUserId: normalizeString(care.staffUserId ?? care.staff_id ?? care.performedByUserId) || '',
   };
 }
 
 /**
- * Builds the strictly ordered canonical payload for INCIDENT_REPORT.
+ * Builds the canonical payload for INCIDENT_REPORT (Canonical JSON v1, PII-free).
  */
-export function buildIncidentReportPayload(incident: Partial<Incident>): Record<string, unknown> {
+export function buildIncidentReportPayload(incident: Partial<Incident> & Record<string, any>): Record<string, unknown> {
   return {
     schemaVersion: 1,
     recordType: 'INCIDENT_REPORT',
-    recordId: normalizeString(incident.id) || '',
-    publicCode: normalizeString(incident.publicCode) || '',
-    treeId: normalizeString(incident.treeId),
+    recordId: normalizeString(incident.id ?? incident.incident_id ?? incident.recordId) || '',
+    publicCode: normalizeString(incident.publicCode ?? incident.incident_code) || '',
+    treeId: normalizeString(incident.treeId ?? incident.tree_id),
     severity: normalizeString(incident.severity) || 'MEDIUM',
     description: normalizeString(incident.description) || '',
     latitude: normalizeCoordinate(incident.latitude),
     longitude: normalizeCoordinate(incident.longitude),
-    reportedAt: normalizeTimestamp(incident.reportedAt || incident.createdAt),
+    reportedAt: normalizeTimestamp(incident.reportedAt ?? incident.reported_at ?? incident.createdAt ?? incident.created_at),
   };
 }
 
 /**
- * Builds the strictly ordered canonical payload for INCIDENT_RESOLUTION.
+ * Builds the canonical payload for INCIDENT_RESOLUTION (Canonical JSON v1, PII-free).
  */
-export function buildIncidentResolutionPayload(incident: Partial<Incident>, resolvedByUserId: string, note: string): Record<string, unknown> {
+export function buildIncidentResolutionPayload(
+  incident: Partial<Incident> & Record<string, any>,
+  resolvedByUserId: string,
+  note: string
+): Record<string, unknown> {
   return {
     schemaVersion: 1,
     recordType: 'INCIDENT_RESOLUTION',
-    recordId: normalizeString(incident.id) || '',
-    incidentId: normalizeString(incident.id) || '',
-    finalStatus: normalizeString(incident.status) || 'RESOLVED',
-    resolutionNote: normalizeString(note) || '',
-    resolvedAt: normalizeTimestamp(incident.resolvedAt || new Date().toISOString()),
-    resolvedByUserId: normalizeString(resolvedByUserId) || '',
+    recordId: normalizeString(incident.id ?? incident.incident_id ?? incident.recordId) || '',
+    incidentId: normalizeString(incident.id ?? incident.incident_id ?? incident.incidentId) || '',
+    finalStatus: normalizeString(incident.status ?? incident.finalStatus) || 'RESOLVED',
+    resolutionNote: normalizeString(note ?? incident.resolution_note ?? incident.resolutionNote) || '',
+    resolvedAt: normalizeTimestamp(incident.resolvedAt ?? incident.resolved_at),
+    resolvedByUserId: normalizeString(resolvedByUserId ?? incident.resolvedByUserId ?? incident.assigned_staff_id) || '',
   };
 }
 
 /**
- * Converts a canonical payload object into standard compact single-line JSON string without whitespace.
+ * Converts a canonical payload object into deterministic sorted compact single-line JSON (RFC 8785 style).
  */
 export function canonicalize(payload: Record<string, unknown>): string {
-  return JSON.stringify(payload);
+  return JSON.stringify(canonicalizeJsonValue(payload));
 }
 
 /**

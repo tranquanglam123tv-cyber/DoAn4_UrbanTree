@@ -11,6 +11,8 @@
 
 const crypto = require('crypto');
 const db = require('../config/db');
+const dbAdapter = require('../config/dbAdapter');
+const hashService = require('../services/hashService');
 
 function queryGet(sql, params = []) {
   return new Promise((resolve, reject) => {
@@ -263,7 +265,21 @@ exports.verifyRecord = async (req, res) => {
       });
     }
 
-    const isMatch = anchor.sha256_hash.toLowerCase() === currentHash.toLowerCase();
+    const isExactHashMatch = anchor.sha256_hash.toLowerCase() === currentHash.toLowerCase();
+    let isMatch = isExactHashMatch;
+    let hashVersion = isExactHashMatch ? 'v1' : null;
+    if (currentPayload) {
+      try {
+        const payloadObj = typeof currentPayload === 'string' ? JSON.parse(currentPayload) : currentPayload;
+        const fallbackRes = hashService.verifyRecordHashWithFallback(recordType, payloadObj, anchor.sha256_hash);
+        if (fallbackRes.matched) {
+          isMatch = true;
+          hashVersion = fallbackRes.hashVersion;
+        }
+      } catch (e) {
+        // Giữ kết quả đối chiếu hash trực tiếp nếu payload không parse được
+      }
+    }
     let diffFields = null;
 
     if (!isMatch && anchor.canonical_payload && currentPayload) {
@@ -298,6 +314,7 @@ exports.verifyRecord = async (req, res) => {
         blockNumber: anchor.block_number,
         anchoredAt: anchor.anchored_at,
         contractAddress: '0x71C8A5A4349488a7B6a24A61dBebf0cf4A6112C8',
+        hashVersion,
         canonicalJson: anchor.canonical_payload,
         diffFields
       }

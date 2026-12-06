@@ -1,4 +1,4 @@
-const CACHE_NAME = 'urbantree-pwa-v1.0.0';
+const CACHE_NAME = 'urbantree-pwa-v1.0.1';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -39,8 +39,8 @@ self.addEventListener('fetch', (event) => {
   const request = event.request;
   const url = new URL(request.url);
 
-  // Không cache các request không phải HTTP/HTTPS (ví dụ: chrome-extension)
-  if (!request.url.startsWith('http')) return;
+  // Chỉ xử lý request cùng origin; bỏ qua cross-origin (bản đồ OSM, font CDN, API :5001)
+  if (!request.url.startsWith('http') || url.origin !== self.location.origin) return;
 
   // Với API Backend: Network-first
   if (url.pathname.startsWith('/api/')) {

@@ -4,6 +4,7 @@ const { ethers } = require("ethers");
 const fs = require("fs");
 const path = require("path");
 const router = express.Router();
+const { authenticateToken, requireRoles } = require("./middleware/authMiddleware");
 
 // Đọc địa chỉ triển khai mới nhất
 const deployment = JSON.parse(
@@ -35,7 +36,7 @@ const abi = [
 const contract = new ethers.Contract(deployment.contractAddress, abi, signer);
 
 // ------------------- POST /record -------------------
-router.post("/record", async (req, res) => {
+router.post("/record", authenticateToken, requireRoles("ADMIN", "STAFF"), async (req, res) => {
     const { recordId, recordType, dataHash } = req.body;
     try {
         const tx = await contract.anchorRecord(recordId, recordType, dataHash);

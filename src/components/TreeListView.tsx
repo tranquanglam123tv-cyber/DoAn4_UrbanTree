@@ -26,6 +26,8 @@ import {
   Ruler,
   RefreshCw,
   X,
+  Upload,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { Tree, TreeHealthStatus } from '../types';
 import { storage } from '../db/storage';
@@ -52,6 +54,7 @@ interface TreeListViewProps {
   onSelectTree: (tree: Tree) => void;
   onOpenQrModal: (tree: Tree) => void;
   onOpenAddTree: () => void;
+  onOpenImportTrees?: () => void;
   onOpenEditTree: (tree: Tree) => void;
   onOpenCareModal: (treeId: string) => void;
   onOpenPublicView: (tree: Tree) => void;
@@ -63,14 +66,35 @@ export const TreeListView: React.FC<TreeListViewProps> = ({
   onSelectTree,
   onOpenQrModal,
   onOpenAddTree,
+  onOpenImportTrees,
   onOpenEditTree,
   onOpenCareModal,
   onOpenPublicView,
   initialHealthFilter,
   onOpenMapView,
 }) => {
-  const trees = storage.getTrees();
-  const treeTypes = storage.getTreeTypes();
+  const trees = useMemo(() => storage.getTrees(), []);
+  const treeTypes = useMemo(() => storage.getTreeTypes(), []);
+
+  // Pre-index spatial/text metadata once per tree list load (O(N) once -> O(1) per filter/search)
+  const treeMetaMap = useMemo(() => {
+    const map = new Map<string, { provinceId: string; area: string; corridor: string; searchText: string }>();
+    for (let i = 0; i < trees.length; i++) {
+      const t = trees[i];
+      const provinceId = getTreeProvinceId(t);
+      const area = getTreeGeneralArea(t);
+      const corridor = getTreeCorridor(t);
+      const streetCode = getTreeStreetCode(t);
+      const milestone = getTreeMilestone(t);
+      map.set(t.id, {
+        provinceId,
+        area,
+        corridor,
+        searchText: `${t.publicCode} ${t.displayName} ${t.address} ${streetCode} ${corridor} ${milestone}`.toLowerCase(),
+      });
+    }
+    return map;
+  }, [trees]);
 
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -94,6 +118,17 @@ export const TreeListView: React.FC<TreeListViewProps> = ({
   const [selectedTraq, setSelectedTraq] = useState<string>('ALL');
   const [selectedTilt, setSelectedTilt] = useState<string>('ALL');
   const [selectedHollow, setSelectedHollow] = useState<string>('ALL');
+  const [showTechFilters, setShowTechFilters] = useState<boolean>(false);
+  const activeTechFilterCount = [
+    selectedType,
+    selectedHealth,
+    selectedHeight,
+    selectedDiameter,
+    selectedPruning,
+    selectedTraq,
+    selectedTilt,
+    selectedHollow,
+  ].filter((v) => v !== 'ALL').length;
   const [workOrderCorridor, setWorkOrderCorridor] = useState<string | null>(null);
   const currentUser = storage.getActiveUser();
 
@@ -199,29 +234,31 @@ export const TreeListView: React.FC<TreeListViewProps> = ({
   // 🌐 Cây theo Tỉnh / Thành phố
   const provinceTrees = useMemo(() => {
     if (selectedProvince === 'all') return trees;
-    return trees.filter((t) => getTreeProvinceId(t) === selectedProvince);
-  }, [trees, selectedProvince]);
+    return trees.filter((t) => treeMetaMap.get(t.id)?.provinceId === selectedProvince);
+  }, [trees, treeMetaMap, selectedProvince]);
 
   // 🗺️ Danh sách Địa phương / Khu vực tổng quát (Quận Ninh Kiều, Cái Răng, Bình Thủy, Đà Nẵng...)
   const availableAreas = useMemo(() => {
     const counts: { [area: string]: number } = {};
     provinceTrees.forEach((t) => {
-      const a = getTreeGeneralArea(t);
+      const a = treeMetaMap.get(t.id)?.area || getTreeGeneralArea(t);
       counts[a] = (counts[a] || 0) + 1;
     });
     return Object.entries(counts).sort((a, b) => b[1] - a[1]);
-  }, [provinceTrees]);
+  }, [provinceTrees, treeMetaMap]);
 
   // 🛣️ Danh sách Tuyến đường / Dãy cây theo khu vực đang chọn
   const availableCorridors = useMemo(() => {
     const counts: { [corridor: string]: number } = {};
     provinceTrees.forEach((t) => {
-      if (selectedArea !== 'ALL' && getTreeGeneralArea(t) !== selectedArea) return;
-      const c = getTreeCorridor(t);
+      const meta = treeMetaMap.get(t.id);
+      const a = meta?.area || getTreeGeneralArea(t);
+      if (selectedArea !== 'ALL' && a !== selectedArea) return;
+      const c = meta?.corridor || getTreeCorridor(t);
       counts[c] = (counts[c] || 0) + 1;
     });
     return Object.entries(counts).sort((a, b) => b[1] - a[1]);
-  }, [provinceTrees, selectedArea]);
+  }, [provinceTrees, treeMetaMap, selectedArea]);
 
   // Reset trang về 1 khi bất kỳ bộ lọc nào thay đổi
   useEffect(() => {
@@ -308,32 +345,18 @@ export const TreeListView: React.FC<TreeListViewProps> = ({
         if (selectedPruning === '<=30' && (daysSince === undefined || daysSince > 30)) return false;
       }
 
-      // 5. Area & Corridor checks
-      if (selectedArea !== 'ALL' && getTreeGeneralArea(tree) !== selectedArea) return false;
-      if (selectedCorridorFilter !== 'ALL' && getTreeCorridor(tree) !== selectedCorridorFilter) return false;
+      // 5. Area & Corridor checks (O(1) pre-indexed lookup)
+      const meta = treeMetaMap.get(tree.id);
+      if (selectedArea !== 'ALL' && (meta?.area || getTreeGeneralArea(tree)) !== selectedArea) return false;
+      if (selectedCorridorFilter !== 'ALL' && (meta?.corridor || getTreeCorridor(tree)) !== selectedCorridorFilter) return false;
 
-      // 6. Search query check (chỉ tính toán chuỗi khi người dùng gõ tìm kiếm)
+      // 6. Search query check (pre-concatenated lowercase searchText)
       if (!searchLower) return true;
-
-      if (
-        tree.publicCode.toLowerCase().includes(searchLower) ||
-        tree.displayName.toLowerCase().includes(searchLower) ||
-        tree.address.toLowerCase().includes(searchLower)
-      ) {
-        return true;
-      }
-
-      const streetCode = getTreeStreetCode(tree).toLowerCase();
-      if (streetCode.includes(searchLower)) return true;
-
-      const corridor = getTreeCorridor(tree).toLowerCase();
-      if (corridor.includes(searchLower)) return true;
-
-      const milestone = getTreeMilestone(tree).toLowerCase();
-      return milestone.includes(searchLower);
+      return (meta?.searchText || '').includes(searchLower);
     });
   }, [
     provinceTrees,
+    treeMetaMap,
     debouncedSearch,
     selectedArea,
     selectedCorridorFilter,
@@ -530,6 +553,17 @@ export const TreeListView: React.FC<TreeListViewProps> = ({
             </button>
           </div>
 
+          {onOpenImportTrees && (
+            <button
+              onClick={onOpenImportTrees}
+              title="Nhập nhanh hàng loạt từ file Excel (.xlsx), CSV hoặc GeoJSON"
+              className="inline-flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-emerald-50 text-[#174B36] border border-[#174B36]/25 text-xs font-semibold rounded-xl transition-all shadow-2xs dark:bg-white/10 dark:hover:bg-white/15 dark:text-emerald-300 dark:border-emerald-500/30 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Nhập Excel / CSV</span>
+            </button>
+          )}
+
           <button
             onClick={onOpenAddTree}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#174B36] hover:bg-[#347A50] text-white text-xs font-semibold rounded-xl transition-all shadow-xs dark:bg-emerald-600 dark:hover:bg-emerald-500 dark:shadow-[0_0_15px_rgba(16,185,129,0.3)] cursor-pointer whitespace-nowrap shrink-0"
@@ -635,7 +669,7 @@ export const TreeListView: React.FC<TreeListViewProps> = ({
             onChange={(e) => setSelectedCorridorFilter(e.target.value)}
             className="h-9 pl-3 pr-8.5 text-xs font-medium border border-slate-200 dark:border-slate-700/80 rounded-xl bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 focus:border-emerald-500 shadow-2xs cursor-pointer shrink-0 min-w-fit whitespace-nowrap custom-select-arrow"
           >
-            <option value="ALL">
+              <option value="ALL">
               {selectedArea !== 'ALL' ? `Tất cả tuyến (${selectedArea.split('(')[0].trim()})` : 'Tất cả tuyến đường'} ({availableCorridors.length})
             </option>
             {availableCorridors.map(([cName, count]) => (
@@ -644,9 +678,28 @@ export const TreeListView: React.FC<TreeListViewProps> = ({
               </option>
             ))}
           </select>
+
+          <button
+            type="button"
+            onClick={() => setShowTechFilters((prev) => !prev)}
+            className={`h-9 px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0 ${
+              showTechFilters || activeTechFilterCount > 0
+                ? 'bg-emerald-50 border-emerald-500/50 text-emerald-800 dark:bg-emerald-950/60 dark:border-emerald-500/40 dark:text-[#00FF9D]'
+                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 dark:bg-slate-900 dark:border-slate-700/80 dark:text-slate-200'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>Bộ lọc kỹ thuật</span>
+            {activeTechFilterCount > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full bg-emerald-600 text-white dark:bg-[#00FF9D] dark:text-slate-950 text-[10px] font-black">
+                {activeTechFilterCount}
+              </span>
+            )}
+          </button>
         </div>
 
-        {/* HÀNG 2: BỘ LỌC KỸ THUẬT LÂM SINH (TỰ CO GIÃN ÔM TRỌN, KHÔNG BỊ TRÀN HAY CẮT CHỮ) */}
+        {/* HÀNG 2: BỘ LỌC KỸ THUẬT LÂM SINH (MỞ/ĐÓNG GỌN GÀNG) */}
+        {(showTechFilters || activeTechFilterCount > 0) && (
         <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-slate-100 dark:border-slate-800/80">
           {/* 1. Loài cây */}
           <select
@@ -799,6 +852,7 @@ export const TreeListView: React.FC<TreeListViewProps> = ({
             <option value="SOLID">Thân đặc (&lt; 20%)</option>
           </select>
         </div>
+        )}
 
         {/* HÀNG 3: THANH TRẠNG THÁI & NÚT ĐẶT LẠI */}
         <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800/80 text-xs">

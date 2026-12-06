@@ -206,7 +206,7 @@ html.dark, .dark {
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
@@ -299,7 +299,7 @@ html.dark, .dark {
 }
 
 .animate-fade-in {
-  animation: fadeInUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fadeInUp 0.35s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* ✨ Hero Title Light Sweep Shimmer & Ambient Glow */
@@ -566,6 +566,136 @@ html.dark, .dark {
   will-change: transform;
 }
 
+/* ☀️🌙 Day/Night Canopy Ambient Animations (Sunbeams, Moonlight, Rustling Leaves, Night Clouds) */
+@keyframes sunRaysDay {
+  0%, 100% {
+    transform: rotate(-1.5deg) scale(1);
+    opacity: 0.65;
+  }
+  50% {
+    transform: rotate(2deg) scale(1.04);
+    opacity: 0.92;
+  }
+}
+
+@keyframes moonRaysNight {
+  0%, 100% {
+    transform: rotate(1deg) scale(1);
+    opacity: 0.52;
+  }
+  50% {
+    transform: rotate(-1.5deg) scale(1.03);
+    opacity: 0.82;
+  }
+}
+
+@keyframes canopyRustleLeft {
+  0%, 100% {
+    transform: translate3d(-4px, 0px, 0) rotate(-0.8deg) scale(1.06);
+  }
+  25% {
+    transform: translate3d(10px, 5px, 0) rotate(2.4deg) scale(1.08);
+  }
+  55% {
+    transform: translate3d(-2px, 9px, 0) rotate(-1.5deg) scale(1.07);
+  }
+  80% {
+    transform: translate3d(12px, -3px, 0) rotate(2.1deg) scale(1.08);
+  }
+}
+
+@keyframes canopyRustleRight {
+  0%, 100% {
+    transform: translate3d(4px, 0px, 0) rotate(0.8deg) scale(1.06);
+  }
+  30% {
+    transform: translate3d(-12px, 6px, 0) rotate(-2.6deg) scale(1.08);
+  }
+  60% {
+    transform: translate3d(3px, -5px, 0) rotate(1.6deg) scale(1.07);
+  }
+  85% {
+    transform: translate3d(-10px, 4px, 0) rotate(-2deg) scale(1.08);
+  }
+}
+
+@keyframes canopyGustFlutter {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0) rotate(0deg) scale(1.05);
+  }
+  35% {
+    transform: translate3d(8px, -6px, 0) rotate(3.8deg) scale(1.08);
+  }
+  70% {
+    transform: translate3d(-7px, 7px, 0) rotate(-3.2deg) scale(1.06);
+  }
+}
+
+@keyframes nightCloudDrift1 {
+  0% {
+    transform: translate3d(-12%, 0px, 0);
+    opacity: 0.22;
+  }
+  50% {
+    transform: translate3d(10%, -8px, 0);
+    opacity: 0.42;
+  }
+  100% {
+    transform: translate3d(-12%, 0px, 0);
+    opacity: 0.22;
+  }
+}
+
+@keyframes nightCloudDrift2 {
+  0% {
+    transform: translate3d(12%, 0px, 0);
+    opacity: 0.18;
+  }
+  50% {
+    transform: translate3d(-14%, 6px, 0);
+    opacity: 0.36;
+  }
+  100% {
+    transform: translate3d(12%, 0px, 0);
+    opacity: 0.18;
+  }
+}
+
+.animate-sun-rays-day {
+  animation: sunRaysDay 8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.animate-moon-rays-night {
+  animation: moonRaysNight 10s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.animate-canopy-rustle-left {
+  animation: canopyRustleLeft 4.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-canopy-rustle-right {
+  animation: canopyRustleRight 4.9s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-canopy-gust {
+  animation: canopyGustFlutter 3.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-night-cloud-1 {
+  animation: nightCloudDrift1 34s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.animate-night-cloud-2 {
+  animation: nightCloudDrift2 44s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-ambient-leaf-1,
   .animate-ambient-leaf-2,
@@ -577,7 +707,14 @@ html.dark, .dark {
   .animate-hero-leaf-tr,
   .animate-hero-leaf-br,
   .animate-hero-leaf-bg-l,
-  .animate-hero-leaf-bg-r {
+  .animate-hero-leaf-bg-r,
+  .animate-sun-rays-day,
+  .animate-moon-rays-night,
+  .animate-canopy-rustle-left,
+  .animate-canopy-rustle-right,
+  .animate-canopy-gust,
+  .animate-night-cloud-1,
+  .animate-night-cloud-2 {
     animation: none !important;
   }
 }
@@ -631,15 +768,68 @@ html.dark, html.dark body, html.dark #root, .dark, .dark body, .dark #root {
 }
 
 html.dark .bento-card, .dark .bento-card {
-  background: rgba(15, 28, 21, 0.88) !important;
-  border-color: rgba(255, 255, 255, 0.08) !important;
+  background: rgba(15, 26, 21, 0.80) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
   color: #F1F5F9 !important;
-  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.5) !important;
+  box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.10) !important;
 }
 
 html.dark .glass-panel, .dark .glass-panel {
-  background: rgba(15, 28, 21, 0.9) !important;
-  border-color: rgba(255, 255, 255, 0.08) !important;
+  background: rgba(15, 26, 21, 0.80) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+/* Frosted Matte Glass (Nhám mờ) for all Main Workspace Cards in Dark Mode */
+html.dark main div[class*="bg-[#0c1812]"],
+html.dark main section[class*="bg-[#0c1812]"],
+html.dark main div[class*="bg-slate-900"]:not(.fixed):not([class*="bg-slate-900/95"]),
+html.dark main section[class*="bg-slate-900"],
+.dark main div[class*="bg-[#0c1812]"],
+.dark main section[class*="bg-[#0c1812]"],
+.dark main div[class*="bg-slate-900"]:not(.fixed):not([class*="bg-slate-900/95"]),
+.dark main section[class*="bg-slate-900"] {
+  background-color: rgba(15, 26, 21, 0.78) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.09) !important;
+}
+
+/* Nested sub-cards inside an already-frosted Dark Mode card (no redundant GPU blur) */
+html.dark main .bento-card div[class*="bg-slate-900"]:not(.fixed),
+html.dark main div[class*="bg-[#0c1812]"] div[class*="bg-slate-900"]:not(.fixed),
+.dark main .bento-card div[class*="bg-slate-900"]:not(.fixed),
+.dark main div[class*="bg-[#0c1812]"] div[class*="bg-slate-900"]:not(.fixed) {
+  background-color: rgba(255, 255, 255, 0.06) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  box-shadow: none !important;
+}
+
+/* Frosted Matte Glass (Nhám mờ) with High Text Contrast in Light Mode */
+html:not(.dark) main .bento-card,
+html:not(.dark) main div[class*="rounded-2xl"][class*="bg-white"]:not([class*="bg-white/5"]):not([class*="bg-white/10"]):not([class*="bg-white/15"]):not([class*="bg-white/20"]),
+html:not(.dark) main div[class*="rounded-3xl"][class*="bg-white"]:not([class*="bg-white/5"]):not([class*="bg-white/10"]):not([class*="bg-white/15"]):not([class*="bg-white/20"]),
+html:not(.dark) main div[class*="rounded-xl"][class*="bg-white"]:not([class*="bg-white/5"]):not([class*="bg-white/10"]):not([class*="bg-white/15"]):not([class*="bg-white/20"]),
+html:not(.dark) main section[class*="bg-white"]:not([class*="bg-white/5"]):not([class*="bg-white/10"]):not([class*="bg-white/15"]):not([class*="bg-white/20"]) {
+  background-color: rgba(255, 255, 255, 0.88) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  border-color: rgba(20, 83, 45, 0.14) !important;
+  box-shadow: 0 10px 28px -6px rgba(15, 45, 30, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+}
+
+html:not(.dark) main .text-slate-400 {
+  color: #475569;
+}
+
+html:not(.dark) main .text-slate-500 {
+  color: #334155;
 }
 
 html.dark header, .dark header {
@@ -670,11 +860,11 @@ html.dark .text-slate-600, .dark .text-slate-600 {
 }
 
 html.dark .text-slate-500, .dark .text-slate-500 {
-  color: #64748B !important;
+  color: #94A3B8 !important;
 }
 
 html.dark .text-slate-400, .dark .text-slate-400 {
-  color: #475569 !important;
+  color: #CBD5E1 !important;
 }
 
 /* Backgrounds & Panels in Dark Mode */

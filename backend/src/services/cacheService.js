@@ -29,6 +29,7 @@ class CacheService {
       : DEFAULT_COOLDOWN_MS;
     this.hasTrippedBefore = false;
     this._clientFactory = null;
+    this.memoryCache = new Map();
     this.stats = {
       connectAttempts: 0,
       circuitTrips: 0,
@@ -128,37 +129,46 @@ class CacheService {
 
   async getJson(key) {
     try {
-      if (!(await this.ensureConnected())) return null;
-      const raw = await this.client.get(key);
-      return raw ? JSON.parse(raw) : null;
+      if (await this.ensureConnected()) {
+        const raw = await this.client.get(key);
+        return raw ? JSON.parse(raw) : null;
+      }
     } catch (err) {
       this._tripCircuit(err);
-      return null;
     }
+    const mem = this.memoryCache.get(key);
+    if (mem && mem.expiresAt > Date.now()) {
+      return mem.value;
+    }
+    if (mem) this.memoryCache.delete(key);
+    return null;
   }
 
   async setJson(key, value, ttlSeconds = 30) {
+    if (this.memoryCache.size > 100) this.memoryCache.clear();
+    this.memoryCache.set(key, { value, expiresAt: Date.now() + ttlSeconds * 1000 });
     try {
-      if (!(await this.ensureConnected())) return false;
+      if (!(await this.ensureConnected())) return true;
       await this.client.set(key, JSON.stringify(value), { EX: ttlSeconds });
       return true;
     } catch (err) {
       this._tripCircuit(err);
-      return false;
+      return true;
     }
   }
 
   async invalidate(keys) {
+    const list = Array.isArray(keys) ? keys : [keys];
+    for (const k of list) this.memoryCache.delete(k);
     try {
-      if (!(await this.ensureConnected())) return false;
-      const list = Array.isArray(keys) ? keys : [keys];
+      if (!(await this.ensureConnected())) return true;
       if (list.length > 0) {
         await this.client.del(list);
       }
       return true;
     } catch (err) {
       this._tripCircuit(err);
-      return false;
+      return true;
     }
   }
 
@@ -185,6 +195,7 @@ class CacheService {
     this.connecting = false;
     this.cooldownMs = typeof cooldownMs === 'number' && cooldownMs > 0 ? cooldownMs : DEFAULT_COOLDOWN_MS;
     this._clientFactory = clientFactory || null;
+    this.memoryCache.clear();
     this.stats = {
       connectAttempts: 0,
       circuitTrips: 0,

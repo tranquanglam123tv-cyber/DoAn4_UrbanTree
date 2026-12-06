@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const aiController = require('../controllers/aiController');
+const { authenticateToken, requireRoles } = require('../middleware/authMiddleware');
 
 /**
  * 🤖 Gemini AI Routes
@@ -11,7 +12,7 @@ const aiController = require('../controllers/aiController');
 router.get('/trees/:id/health', aiController.getTreeHealthAssessment);
 
 // Engine 2: ClimateMatch AI
-router.post('/climate-match', aiController.getClimateMatchRecommendations);
+router.post('/climate-match', authenticateToken, requireRoles('ADMIN', 'STAFF'), aiController.getClimateMatchRecommendations);
 
 // Engine 3: RiskPredict AI & Blockchain Anchor Guard
 router.get('/trees/:id/risk', aiController.getTreeRiskPrediction);

@@ -4,6 +4,8 @@ const blockchainClient = require('../services/blockchainClient');
 const hashService = require('../services/hashService');
 const db = require('../config/db');
 const blockchainController = require('../controllers/blockchainController');
+const { authenticateToken, requireRoles } = require('../middleware/authMiddleware');
+const { idempotencyMiddleware } = require('../middleware/idempotencyMiddleware');
 
 /**
  * ⛓️ BLOCKCHAIN API ROUTES (Dành cho Người 1 - Trần Quang Lâm)
@@ -14,7 +16,7 @@ const blockchainController = require('../controllers/blockchainController');
 // 0. PERSISTENT SQLITE-BACKED ANCHOR LEDGER ENDPOINTS (WAVE 5.0.3)
 // ==========================================
 router.get('/anchors/status', blockchainController.getAnchorStatus);
-router.post('/anchors/batch', blockchainController.batchAnchor);
+router.post('/anchors/batch', authenticateToken, requireRoles('ADMIN', 'STAFF'), idempotencyMiddleware, blockchainController.batchAnchor);
 router.get('/anchors/records', blockchainController.getRecords);
 router.post('/anchors/verify', blockchainController.verifyRecord);
 
@@ -65,7 +67,7 @@ router.post('/hash/tree', (req, res) => {
 // 3. NEO BẢN GHI LÊN BLOCKCHAIN (ANCHOR TO CHAIN)
 // POST /api/blockchain/anchor
 // ==========================================
-router.post('/anchor', async (req, res) => {
+router.post('/anchor', authenticateToken, requireRoles('ADMIN', 'STAFF'), idempotencyMiddleware, async (req, res) => {
     const { recordId, recordType, dataHash, treeData } = req.body;
 
     try {

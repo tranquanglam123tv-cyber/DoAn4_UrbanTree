@@ -58,3 +58,8 @@ client_secret*.json
 *.zip
 backups/
 _audit_*
+*.db.bak*
+
+# Large Word reports (>100MB GitHub limit) & local prompt notes
+tailieu/*.docx
+tailieu/prompt_*.md
